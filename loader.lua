@@ -84,6 +84,8 @@ do
     end
 
     local game_mt_shim
+    local active_hook = original_namecall
+    local guard_started = false
     local function make_shim()
         if not game_mt_shim then
             game_mt_shim = setmetatable({
@@ -91,10 +93,25 @@ do
             }, {
                 __newindex = function(t, k, v)
                     if k == "__namecall" and type(v) == "function" then
+                        active_hook = v
                         local ok, err = pcall(function()
                             hookmetamethod(game, "__namecall", v)
                         end)
                         diag("hook_nc=" .. tostring(ok) .. "/" .. tostring(err):sub(1, 120))
+                        if ok and not guard_started then
+                            guard_started = true
+                            -- MCP connectors can install their own __namecall
+                            -- hook after the hub loads; keep the hub's hook
+                            -- (which injects MousePos into FireServer) active.
+                            task.spawn(function()
+                                while true do
+                                    task.wait(3)
+                                    pcall(function()
+                                        hookmetamethod(game, "__namecall", active_hook)
+                                    end)
+                                end
+                            end)
+                        end
                     end
                     rawset(t, k, v)
                 end,
