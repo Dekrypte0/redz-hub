@@ -105,13 +105,11 @@ do
     end
 
     getgenv().getrawmetatable = function(obj)
-        local raw = orig_getrawmetatable(obj)
-        if type(raw) == "table" then return raw end
         local ok, label = pcall(function() return tostring(obj) end)
         if obj == game or (ok and label == "Game") then
             return make_shim()
         end
-        return raw
+        return orig_getrawmetatable(obj)
     end
 
     if orig_setreadonly then
