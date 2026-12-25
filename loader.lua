@@ -68,7 +68,9 @@ do
 
     local game_mt_shim
     getgenv().getrawmetatable = function(obj)
-        if obj == game and original_namecall then
+        local raw = orig_getrawmetatable(obj)
+        if type(raw) == "table" then return raw end
+        if (obj == game or tostring(obj) == "Game") and original_namecall then
             if not game_mt_shim then
                 game_mt_shim = setmetatable({
                     __namecall = original_namecall,
@@ -85,8 +87,9 @@ do
             end
             return game_mt_shim
         end
-        return orig_getrawmetatable(obj)
+        return raw
     end
+    print("Redz loader: getrawmetatable shim installed, orig=" .. type(orig_getrawmetatable(game)))
 end
 
 local cache = setmetatable({}, { __mode = "v" })
