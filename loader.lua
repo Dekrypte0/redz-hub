@@ -126,6 +126,31 @@ do
     diag("shim_ready gm=" .. type(getgenv().getrawmetatable(game)))
 end
 
+-- GuideModule is bytecode-only and uses script-relative paths that break when
+-- Vanta installs it into a temporary CoreGui template for require(); core
+-- already checks type(GuideModule.Data.NPCList) == "table", so a stub keeps
+-- the hub loading cleanly when the native require fallback fails.
+do
+    local orig_require = getgenv().require
+    if orig_require then
+        local stubbed = {}
+        getgenv().require = function(mod)
+            if typeof(mod) == "Instance" and mod.ClassName == "ModuleScript" then
+                local ok, res = pcall(orig_require, mod)
+                if ok then return res end
+                local name = tostring(mod.Name)
+                diag("require_fail name=" .. name .. " err=" .. tostring(res):sub(1, 140))
+                if name == "GuideModule" and not stubbed[mod] then
+                    stubbed[mod] = { Data = { NPCList = {} } }
+                    return stubbed[mod]
+                end
+                error(res, 2)
+            end
+            return orig_require(mod)
+        end
+    end
+end
+
 local cache = setmetatable({}, { __mode = "v" })
 
 -- Our own loadstring: accepts raw Luau source or a URL, fetches from the
