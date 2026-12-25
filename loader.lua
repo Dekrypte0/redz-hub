@@ -197,6 +197,11 @@ local function hosted_loadstring(source, chunk_name)
     local cached = cache[key]
     if cached then return cached end
 
+    -- Vanta's Luau compiler rejects UTF-8 BOM (U+FEFF); ui.luau ships with one.
+    if string.sub(source, 1, 3) == "\239\187\191" then
+        source = string.sub(source, 4)
+    end
+
     local fn, err = vanta_loadstring(source, chunk_name or "RedzHosted")
     if fn then
         cache[key] = fn
