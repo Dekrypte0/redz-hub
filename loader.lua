@@ -176,6 +176,17 @@ do
     end
 end
 
+-- Vanta's loadstring gives every compiled chunk a fresh env table, but the
+-- deobfuscated hub relies on shared globals (core sets `replicated`, the
+-- loader reads it). Share one env across all hosted chunks.
+local shared_env
+local function get_shared_env()
+    if not shared_env then
+        shared_env = setmetatable({}, { __index = getgenv() })
+    end
+    return shared_env
+end
+
 local cache = setmetatable({}, { __mode = "v" })
 
 -- Our own loadstring: accepts raw Luau source or a URL, fetches from the
@@ -204,6 +215,7 @@ local function hosted_loadstring(source, chunk_name)
 
     local fn, err = vanta_loadstring(source, chunk_name or "RedzHosted")
     if fn then
+        pcall(setfenv, fn, get_shared_env())
         cache[key] = fn
     else
         diag("compile_fail name=" .. tostring(chunk_name) .. " err=" .. tostring(err):sub(1, 200))
