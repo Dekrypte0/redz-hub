@@ -198,7 +198,11 @@ local function hosted_loadstring(source, chunk_name)
     if cached then return cached end
 
     local fn, err = vanta_loadstring(source, chunk_name or "RedzHosted")
-    if fn then cache[key] = fn end
+    if fn then
+        cache[key] = fn
+    else
+        diag("compile_fail name=" .. tostring(chunk_name) .. " err=" .. tostring(err):sub(1, 200))
+    end
     return fn, err
 end
 
@@ -220,6 +224,10 @@ if run_ok then
     print("Redz Hub loaded (Vanta hosted loader)")
     getgenv().VANTA_REDZ_LOADED = true
 else
-    diag("runtime_err=" .. tostring(run_err):sub(1, 400))
+    local tb = ""
+    pcall(function()
+        tb = debug.traceback and tostring(debug.traceback(run_err)) or ""
+    end)
+    diag("runtime_err=" .. tostring(run_err):sub(1, 400) .. " TRACE=" .. tb:sub(1, 900))
     warn("Redz loader: runtime error ->", tostring(run_err))
 end
