@@ -126,13 +126,29 @@ do
     diag("shim_ready gm=" .. type(getgenv().getrawmetatable(game)))
 end
 
--- GuideModule is bytecode-only and uses script-relative paths that break when
--- Vanta installs it into a temporary CoreGui template for require(); core
--- already checks type(GuideModule.Data.NPCList) == "table", so a stub keeps
--- the hub loading cleanly when the native require fallback fails.
+-- Some bytecode-only game modules fail Vanta's native require fallback
+-- ("Cannot require a non-RobloxScript module from a RobloxScript") because
+-- their relative script.Parent paths cannot resolve inside CoreGui templates.
+-- Return a safe lazy stub for those so core_clean.lua loads and runs; real
+-- modules that require successfully are untouched.
 do
     local orig_require = getgenv().require
     if orig_require then
+        local function make_stub(name, depth)
+            if depth > 3 then return nil end
+            return setmetatable({}, {
+                __index = function(t, k)
+                    if k == "_Value" then return 0 end
+                    local v = make_stub(name .. "." .. tostring(k), depth + 1)
+                    if v ~= nil then rawset(t, k, v) end
+                    return v
+                end,
+                __call = function(_, ...)
+                    return make_stub(name .. "()", depth + 2)
+                end,
+                __tostring = function() return "VantaStub(" .. name .. ")" end,
+            })
+        end
         local stubbed = {}
         getgenv().require = function(mod)
             if typeof(mod) == "Instance" and mod.ClassName == "ModuleScript" then
@@ -140,11 +156,20 @@ do
                 if ok then return res end
                 local name = tostring(mod.Name)
                 diag("require_fail name=" .. name .. " err=" .. tostring(res):sub(1, 140))
-                if name == "GuideModule" and not stubbed[mod] then
-                    stubbed[mod] = { Data = { NPCList = {} } }
-                    return stubbed[mod]
+                if not stubbed[mod] then
+                    if name == "GuideModule" then
+                        stubbed[mod] = { Data = { NPCList = {} } }
+                    elseif name == "MagnetEvent26" then
+                        stubbed[mod] = {
+                            START_AT = { _Value = 0 },
+                            NO_MORE_GAMEPLAY_AT = { _Value = math.huge },
+                            ENABLED = false,
+                        }
+                    else
+                        stubbed[mod] = make_stub(name, 0)
+                    end
                 end
-                error(res, 2)
+                return stubbed[mod]
             end
             return orig_require(mod)
         end
