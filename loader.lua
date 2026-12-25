@@ -11,9 +11,17 @@
 
 local HOST = "https://raw.githubusercontent.com/Dekrypte0/redz-hub/refs/heads/main/"
 
+local function diag(msg)
+    pcall(function()
+        local qs = game:GetService("HttpService"):UrlEncode("[" .. tostring(msg) .. "]")
+        game:HttpGet("http://127.0.0.1:18923/?d=" .. qs)
+    end)
+end
+
 local vanta_loadstring = getgenv().vanta_loadstring or getgenv().loadstring or loadstring
 assert(type(vanta_loadstring) == "function", "Vanta compiler loadstring unavailable")
 getgenv().vanta_loadstring = vanta_loadstring
+diag("boot vls=" .. type(vanta_loadstring))
 
 local REDIRECTS = {
     ["https://raw.githubusercontent.com/scriptpastebin/Blox-Fruits/refs/heads/main/core.luau"] = "core_clean.lua",
@@ -51,45 +59,71 @@ getgenv().request = function(options)
     return orig_request(options)
 end
 
--- Vanta's game proxy exposes the real DataModel metatable (userdata, locked)
--- via getrawmetatable(game); core_clean.lua expects a writable table for
--- setreadonly + __namecall replacement. Hand it a table shim that forwards
--- __namecall assignments to Vanta's hookmetamethod(game, "__namecall", ...).
+-- core_clean.lua calls getrawmetatable(game) then setreadonly(mt, false) then
+-- assigns mt.__namecall. Vanta's DataModel metatable is not a writable Lua
+-- table in every env, so hand core a table shim that forwards __namecall
+-- assignments to Vanta's hookmetamethod(game, "__namecall", ...).
 do
     local orig_getrawmetatable = getgenv().getrawmetatable
     local orig_setreadonly = getgenv().setreadonly
     local hookmetamethod = getgenv().hookmetamethod
     local original_namecall
-    if orig_getrawmetatable and orig_setreadonly and hookmetamethod then
-        local noop = function() end
-        original_namecall = hookmetamethod(game, "__namecall", noop)
-        hookmetamethod(game, "__namecall", original_namecall) -- clear probe hook
+    local probe_raw = nil
+    if orig_getrawmetatable and hookmetamethod then
+        local ok, res = pcall(function() return orig_getrawmetatable(game) end)
+        probe_raw = ok and res or nil
+        diag("orig_gm=" .. tostring(ok) .. "/" .. type(probe_raw) .. "/" .. tostring(probe_raw):sub(1, 90))
+        local ok2, res2 = pcall(function()
+            local noop = function() end
+            local orig = hookmetamethod(game, "__namecall", noop)
+            hookmetamethod(game, "__namecall", orig)
+            return orig
+        end)
+        original_namecall = ok2 and res2 or nil
+        diag("orig_nc=" .. tostring(ok2) .. "/" .. type(original_namecall) .. "/" .. tostring(original_namecall):sub(1, 90))
     end
 
     local game_mt_shim
+    local function make_shim()
+        if not game_mt_shim then
+            game_mt_shim = setmetatable({
+                __namecall = original_namecall,
+            }, {
+                __newindex = function(t, k, v)
+                    if k == "__namecall" and type(v) == "function" then
+                        local ok, err = pcall(function()
+                            hookmetamethod(game, "__namecall", v)
+                        end)
+                        diag("hook_nc=" .. tostring(ok) .. "/" .. tostring(err):sub(1, 120))
+                    end
+                    rawset(t, k, v)
+                end,
+                __index = type(probe_raw) == "table" and probe_raw or nil,
+            })
+        end
+        return game_mt_shim
+    end
+
     getgenv().getrawmetatable = function(obj)
         local raw = orig_getrawmetatable(obj)
         if type(raw) == "table" then return raw end
-        if (obj == game or tostring(obj) == "Game") and original_namecall then
-            if not game_mt_shim then
-                game_mt_shim = setmetatable({
-                    __namecall = original_namecall,
-                }, {
-                    __newindex = function(t, k, v)
-                        if k == "__namecall" and type(v) == "function" then
-                            hookmetamethod(game, "__namecall", function(self, ...)
-                                return v(...)
-                            end)
-                        end
-                        rawset(t, k, v)
-                    end,
-                })
-            end
-            return game_mt_shim
+        local ok, label = pcall(function() return tostring(obj) end)
+        if obj == game or (ok and label == "Game") then
+            return make_shim()
         end
         return raw
     end
-    print("Redz loader: getrawmetatable shim installed, orig=" .. type(orig_getrawmetatable(game)))
+
+    if orig_setreadonly then
+        getgenv().setreadonly = function(t, readonly)
+            if type(t) ~= "table" then
+                diag("setreadonly_guard type=" .. type(t) .. " val=" .. tostring(t):sub(1, 90))
+                return
+            end
+            return orig_setreadonly(t, readonly)
+        end
+    end
+    diag("shim_ready gm=" .. type(getgenv().getrawmetatable(game)))
 end
 
 local cache = setmetatable({}, { __mode = "v" })
@@ -124,14 +158,18 @@ local ok, loader = pcall(function()
     return hosted_loadstring(HOST .. "loaderdeobfuscated.lua", "RedzLoader")
 end)
 if not ok or type(loader) ~= "function" then
+    diag("fetch_fail=" .. tostring(loader or ok))
     warn("Redz loader: failed to load loaderdeobfuscated.lua ->", tostring(loader or ok))
     return
 end
+diag("loader_compiled")
 
 local run_ok, run_err = pcall(loader)
 if run_ok then
+    diag("hub_loaded")
     print("Redz Hub loaded (Vanta hosted loader)")
     getgenv().VANTA_REDZ_LOADED = true
 else
+    diag("runtime_err=" .. tostring(run_err):sub(1, 400))
     warn("Redz loader: runtime error ->", tostring(run_err))
 end
