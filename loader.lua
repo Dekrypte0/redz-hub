@@ -181,6 +181,7 @@ local shared_env
 local function get_shared_env()
     if not shared_env then
         shared_env = setmetatable({}, { __index = getgenv() })
+        getgenv().VANTA_HUB_ENV = shared_env
     end
     return shared_env
 end
