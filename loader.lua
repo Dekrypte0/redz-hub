@@ -9,7 +9,7 @@
                   Icons.lua, chest.lua, ServerReporter.luau
 ]]
 
-local HOST = "https://raw.githubusercontent.com/Dekrypte0/redz-hub/main/"
+local HOST = "https://raw.githubusercontent.com/Dekrypte0/redz-hub/refs/heads/main/"
 
 local vanta_loadstring = getgenv().vanta_loadstring or getgenv().loadstring or loadstring
 assert(type(vanta_loadstring) == "function", "Vanta compiler loadstring unavailable")
