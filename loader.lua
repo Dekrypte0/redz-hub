@@ -51,6 +51,44 @@ getgenv().request = function(options)
     return orig_request(options)
 end
 
+-- Vanta's game proxy exposes the real DataModel metatable (userdata, locked)
+-- via getrawmetatable(game); core_clean.lua expects a writable table for
+-- setreadonly + __namecall replacement. Hand it a table shim that forwards
+-- __namecall assignments to Vanta's hookmetamethod(game, "__namecall", ...).
+do
+    local orig_getrawmetatable = getgenv().getrawmetatable
+    local orig_setreadonly = getgenv().setreadonly
+    local hookmetamethod = getgenv().hookmetamethod
+    local original_namecall
+    if orig_getrawmetatable and orig_setreadonly and hookmetamethod then
+        local noop = function() end
+        original_namecall = hookmetamethod(game, "__namecall", noop)
+        hookmetamethod(game, "__namecall", original_namecall) -- clear probe hook
+    end
+
+    local game_mt_shim
+    getgenv().getrawmetatable = function(obj)
+        if obj == game and original_namecall then
+            if not game_mt_shim then
+                game_mt_shim = setmetatable({
+                    __namecall = original_namecall,
+                }, {
+                    __newindex = function(t, k, v)
+                        if k == "__namecall" and type(v) == "function" then
+                            hookmetamethod(game, "__namecall", function(self, ...)
+                                return v(...)
+                            end)
+                        end
+                        rawset(t, k, v)
+                    end,
+                })
+            end
+            return game_mt_shim
+        end
+        return orig_getrawmetatable(obj)
+    end
+end
+
 local cache = setmetatable({}, { __mode = "v" })
 
 -- Our own loadstring: accepts raw Luau source or a URL, fetches from the
