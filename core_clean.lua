@@ -13605,10 +13605,12 @@ StartMainLoops()
 -- The recovered core only teleported on top of mobs and never clicked, and
 -- its 0.1s double _tp reset the character every tick so the server dropped
 -- melee hit registration (clicks fired tool.Activated but dealt 0 damage).
--- Old-style hover: park the character 10 studs directly above the target
--- (the original Attack.Kill offset) while aiming the camera at its Head and
+-- Old-style hover: park the character directly above the target (original
+-- Attack.Kill parked at +10) while aiming the camera at its Head and
 -- clicking its on-screen position every ~0.42s. Live pose tests confirmed
--- hits register from directly above at up=10/h=0 and up=8/h=0.
+-- hits register from directly above at up=10/h=0 and up=8/h=0. Hover height
+-- is 7.5 so an older loaded driver copy (which repositions only outside its
+-- 2..8.5 envelope) keeps its hands off and does not fight this position.
 task.spawn(function()
     local lastClick = 0
     local lastTarget = nil
@@ -13652,10 +13654,10 @@ task.spawn(function()
             local aim = target:FindFirstChild("Head") or target:FindFirstChild("UpperTorso") or tr
             local now = os.clock()
 
-            -- Old-style hover: sit 10 studs directly above the target's root
-            -- (same offset the original Attack.Kill used), tracking its XZ
-            -- every tick and keeping the original 180-degree yaw offset.
-            local hoverPos = tr.Position + Vector3.new(0, 10, 0)
+            -- Old-style hover: sit 7.5 studs directly above the target's root
+            -- (original Attack.Kill style, within the tested hit envelope),
+            -- tracking its XZ every tick with the original 180-degree yaw.
+            local hoverPos = tr.Position + Vector3.new(0, 7.5, 0)
             local desired = CFrame.new(hoverPos) * (tr.CFrame - tr.Position) * CFrame.Angles(0, math.rad(180), 0)
             hrp.CFrame = desired
             part.CFrame = desired
