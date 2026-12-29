@@ -220,13 +220,25 @@ local function hosted_loadstring(source, chunk_name)
 
     local key = source
     if string.sub(source, 1, 7) == "http://" or string.sub(source, 1, 8) == "https://" then
+        -- Vanta's request bypasses Roblox's HTTP cache (game:HttpGet served
+        -- stale core_clean.lua byte-for-byte, silently keeping the hanging
+        -- seed invoke). Fetch fresh; fall back to HttpGet off-Vanta.
         local ok, body = pcall(function()
-            return game:HttpGet(redirect(source))
+            local url = redirect(source)
+            local req = orig_request
+            if type(req) == "function" then
+                local resp = req({ Url = url, Method = "GET", Headers = { ["Cache-Control"] = "no-cache" } })
+                if type(resp) == "table" and (resp.StatusCode == 200) then
+                    return resp.Body
+                end
+            end
+            return game:HttpGet(url, false)
         end)
         if not ok or type(body) ~= "string" or #body == 0 then
             return nil, "Redz loader: failed to fetch " .. tostring(source)
         end
         source = body
+        diag("fetch " .. tostring(source and #source) .. "B <- " .. tostring(key):sub(1, 90))
     end
 
     local cached = cache[key]
