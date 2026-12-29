@@ -13605,9 +13605,10 @@ StartMainLoops()
 -- The recovered core only teleported on top of mobs and never clicked, and
 -- its 0.1s double _tp reset the character every tick so the server dropped
 -- melee hit registration (clicks fired tool.Activated but dealt 0 damage).
--- This reproduces the verified working recipe: stand ~6.5 studs horizontally
--- from the target, face it, aim the camera at its Head, and click at its
--- on-screen position every ~0.42s while the core loop has a live target.
+-- Old-style hover: park the character 10 studs directly above the target
+-- (the original Attack.Kill offset) while aiming the camera at its Head and
+-- clicking its on-screen position every ~0.42s. Live pose tests confirmed
+-- hits register from directly above at up=10/h=0 and up=8/h=0.
 task.spawn(function()
     local lastClick = 0
     local lastTarget = nil
@@ -13650,24 +13651,12 @@ task.spawn(function()
             local tr = target:FindFirstChild("HumanoidRootPart")
             local aim = target:FindFirstChild("Head") or target:FindFirstChild("UpperTorso") or tr
             local now = os.clock()
-            local d = (tr.Position - hrp.Position).Magnitude
 
-            -- Reposition only when the target is new, out of the hit envelope
-            -- (6.5-stud sweet spot, tested 2..8.5), or overlapping us. Facing
-            -- and camera aiming still refresh every tick.
-            local pos = hrp.Position
-            if target ~= lastTarget or d > 8.5 or d < 2 then
-                local dir = hrp.Position - tr.Position
-                dir = Vector3.new(dir.X, 0, dir.Z)
-                if dir.Magnitude < 0.1 then
-                    dir = Vector3.new(0, 0, 1)
-                else
-                    dir = dir.Unit
-                end
-                pos = tr.Position + dir * 6.5
-            end
-
-            local desired = CFrame.lookAt(pos, Vector3.new(tr.Position.X, pos.Y, tr.Position.Z))
+            -- Old-style hover: sit 10 studs directly above the target's root
+            -- (same offset the original Attack.Kill used), tracking its XZ
+            -- every tick and keeping the original 180-degree yaw offset.
+            local hoverPos = tr.Position + Vector3.new(0, 10, 0)
+            local desired = CFrame.new(hoverPos) * (tr.CFrame - tr.Position) * CFrame.Angles(0, math.rad(180), 0)
             hrp.CFrame = desired
             part.CFrame = desired
             lastTarget = target
@@ -13675,7 +13664,8 @@ task.spawn(function()
             local cam = workspace.CurrentCamera
             if cam then
                 cam.CFrame = CFrame.lookAt(cam.CFrame.Position, aim.Position)
-                if now - lastClick >= 0.42 then
+                local camDist = (cam.CFrame.Position - hrp.Position).Magnitude
+                if now - lastClick >= 0.42 and camDist <= 120 then
                     local sp = cam:WorldToViewportPoint(aim.Position)
                     local vp = cam.ViewportSize
                     if sp.Z > 0 and sp.X >= 0 and sp.Y >= 0 and sp.X <= vp.X and sp.Y <= vp.Y then
