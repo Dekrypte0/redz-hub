@@ -13419,6 +13419,11 @@ tbl15.GetAllTargets = function(arg)
 end
 
 tbl15.ExecuteFastAttack = function()
+    -- Vanta stability fix: the seed:InvokeServer() path below hangs forever
+    -- from executor context (verified live), pile-driving a backlog that
+    -- stalls all hitting. Kill-switch the whole fast-attack thread; the
+    -- __namecall MousePos hook + tool swings carry damage instead.
+    if getgenv().VANTA_DISABLE_FASTATTACK then return end
     local character3 = localPlayer3.Character
     if not character3 then
         return
@@ -13520,7 +13525,10 @@ tbl16.Execute = function()
     local tool = character3:FindFirstChildOfClass("Tool")
 
     if #tbl17 > 0 and tool and (tool:GetAttribute("WeaponType") == "Melee" or tool:GetAttribute("WeaponType") == "Sword") then
-        local response = v14.Net.seed:InvokeServer()
+        -- Vanta stability fix: seed:InvokeServer() never returns from
+        -- executor context and piles up coroutines behind it. Skip the
+        -- encrypted-token hit; the plain RE/RegisterHit below still fires.
+        local response = 0
         local reRegisterHit = v15["RE/RegisterHit"]
         v15["RE/RegisterAttack"]:FireServer()
         local head = tbl17[1][1]:FindFirstChild("Head")
