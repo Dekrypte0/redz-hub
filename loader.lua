@@ -249,7 +249,12 @@ local function hosted_loadstring(source, chunk_name)
     assert(type(source) == "string", "loadstring expects source text")
 
     local key = source
+    -- Bust the closure cache for every hub module on every boot: the cache
+    -- is keyed by the (fixed) module URL, so reloads silently reused the
+    -- stale pre-fix core/ui closures even when the fetch was fresh.
     if string.sub(source, 1, 7) == "http://" or string.sub(source, 1, 8) == "https://" then
+        local sep = string.find(source, "%?", 1, true) and "&" or "?"
+        source = source .. sep .. "v=" .. boot_nonce
         -- Vanta's request bypasses Roblox's HTTP cache AND its HttpGet path
         -- (game:HttpGet served stale core_clean.lua byte-for-byte, silently
         -- keeping the hanging seed invoke). Fetch fresh via request -- it is
@@ -263,7 +268,7 @@ local function hosted_loadstring(source, chunk_name)
     end
 
     local cached = cache[key]
-    if cached and not string.find(key, "%?v=", 1, true) then return cached end
+    if cached then return cached end
 
     -- Vanta's Luau compiler rejects UTF-8 BOM (U+FEFF); ui.luau ships with one.
     if string.sub(source, 1, 3) == "\239\187\191" then
