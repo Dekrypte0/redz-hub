@@ -53,6 +53,7 @@ getgenv().request = function(options)
                 for k, v in pairs(options) do copy[k] = v end
                 copy.Url = target
                 options = copy
+                diag("KICKREQ -> " .. tostring(target):sub(-30))
             end
         end
     end
