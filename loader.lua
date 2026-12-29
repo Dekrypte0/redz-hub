@@ -171,6 +171,14 @@ do
                 if ok then return res end
                 local name = tostring(mod.Name)
                 diag("require_fail name=" .. name .. " err=" .. tostring(res):sub(1, 140))
+                -- core_clean pcall-requires GuideData and expects failure to
+                -- fall back to the real quest UI (QuestWindow/Main.Quest).
+                -- A stub table made GuiShown("Quest") always true while
+                -- CheckHasQuest always false, so Auto Farm Level looped on
+                -- AbandonQuest and never accepted/killed/redid quests.
+                if name == "GuideData" then
+                    error(res, 2)
+                end
                 if not stubbed[mod] then
                     if name == "GuideModule" then
                         stubbed[mod] = { Data = { NPCList = {} } }
