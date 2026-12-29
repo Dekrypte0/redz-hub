@@ -39,8 +39,11 @@ local function redirect(url)
     return url
 end
 
--- Vanta's game:HttpGet routes through kitty_env.request(options); wrapping
--- this field redirects module URLs without touching the deobfuscated sources.
+-- Vanta's game:HttpGet does NOT route through kitty_env.request (verified
+-- live: HttpGet returned stale cached bytes while request() returned fresh).
+-- The hub's first line is loadstring(game:HttpGet(core_url))(), so the body
+-- arrives pre-fetched and our loadstring URL branch never runs. Route the
+-- redirect wrapper through request() so HttpGet also gets fresh bytes.
 local orig_request = getgenv().request
 getgenv().request = function(options)
     if type(options) == "table" and type(options.Url) == "string" then
@@ -58,6 +61,32 @@ getgenv().request = function(options)
         end
     end
     return orig_request(options)
+end
+
+-- Fresh-fetch helper shared by the HttpGet shim below and hosted_loadstring.
+local function fresh_get(url)
+    if type(orig_request) == "function" then
+        local resp = orig_request({ Url = redirect(url), Method = "GET", Headers = { ["Cache-Control"] = "no-cache" } })
+        if type(resp) == "table" and type(resp.Body) == "string" and #resp.Body > 0 then
+            return resp.Body
+        end
+    end
+    return game:HttpGet(redirect(url), false)
+end
+
+do
+    local gp = getgenv()
+    if type(gp.HttpGet) == "function" then
+        local orig_httpget = gp.HttpGet
+        gp.HttpGet = function(self, url, nocache)
+            local u = redirect(url)
+            if u ~= url then
+                local ok, body = pcall(fresh_get, url)
+                if ok and type(body) == "string" and #body > 0 then return body end
+            end
+            return orig_httpget(self, url, nocache)
+        end
+    end
 end
 
 -- core_clean.lua calls getrawmetatable(game) then setreadonly(mt, false) then
@@ -221,25 +250,16 @@ local function hosted_loadstring(source, chunk_name)
 
     local key = source
     if string.sub(source, 1, 7) == "http://" or string.sub(source, 1, 8) == "https://" then
-        -- Vanta's request bypasses Roblox's HTTP cache (game:HttpGet served
-        -- stale core_clean.lua byte-for-byte, silently keeping the hanging
-        -- seed invoke). Fetch fresh; fall back to HttpGet off-Vanta.
-        local ok, body = pcall(function()
-            local url = redirect(source)
-            local req = orig_request
-            if type(req) == "function" then
-                local resp = req({ Url = url, Method = "GET", Headers = { ["Cache-Control"] = "no-cache" } })
-                if type(resp) == "table" and (resp.StatusCode == 200) then
-                    return resp.Body
-                end
-            end
-            return game:HttpGet(url, false)
-        end)
+        -- Vanta's request bypasses Roblox's HTTP cache AND its HttpGet path
+        -- (game:HttpGet served stale core_clean.lua byte-for-byte, silently
+        -- keeping the hanging seed invoke). Fetch fresh via request -- it is
+        -- the only path that both redirects and skips the stale cache.
+        local ok, body = pcall(fresh_get, source)
         if not ok or type(body) ~= "string" or #body == 0 then
             return nil, "Redz loader: failed to fetch " .. tostring(source)
         end
         source = body
-        diag("fetch " .. tostring(source and #source) .. "B <- " .. tostring(key):sub(1, 90))
+        diag("fetch " .. tostring(#source) .. "B <- " .. tostring(key):sub(1, 90))
     end
 
     local cached = cache[key]
