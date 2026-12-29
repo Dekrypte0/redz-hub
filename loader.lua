@@ -241,6 +241,7 @@ local function get_shared_env()
     return shared_env
 end
 
+local boot_nonce = tostring(os.clock()) .. "_" .. tostring(math.random(100000, 999999))
 local cache = setmetatable({}, { __mode = "v" })
 
 -- Our own loadstring: accepts raw Luau source or a URL, fetches from the
@@ -287,10 +288,7 @@ end
 
 getgenv().loadstring = hosted_loadstring
 
--- Cache-bust every boot: the closure cache is keyed by URL, so a reload
--- would otherwise reuse stale pre-fix modules (incl. the hanging seed
--- invoke paths) and the hub would never actually update.
-local boot_nonce = tostring(os.clock()) .. "_" .. tostring(math.random(100000, 999999))
+-- Cache-bust every boot: the closure cache is keyed by URL (see hosted_loadstring).
 local ok, loader = pcall(function()
     return hosted_loadstring(HOST .. "loaderdeobfuscated.lua?v=" .. boot_nonce, "RedzLoader")
 end)
