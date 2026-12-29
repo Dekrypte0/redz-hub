@@ -13435,8 +13435,10 @@ tbl15.ExecuteFastAttack = function()
     if #v17 < 1 then
         return
     end
-    local reRegisterHit = v15["RE/RegisterHit"]
-    v15["RE/RegisterAttack"]:FireServer(tbl15.Rate)
+    local reRegisterHit = v15 and v15["RE/RegisterHit"]
+    local reRegisterAttack = v15 and v15["RE/RegisterAttack"]
+    if not reRegisterHit or not reRegisterAttack then return end
+    reRegisterAttack:FireServer(tbl15.Rate)
     reRegisterHit:FireServer(v17[1][2], v17)
 end
 
@@ -13547,11 +13549,19 @@ end
 StartMainLoops = function()
     task.spawn(function()
         while task.wait(tbl15.Rate) do
-            tbl15.ExecuteFastAttack()
+            -- Vanta stability fix: an unhandled error here used to kill this
+            -- thread permanently (hitting stops until re-execute).
+            pcall(tbl15.ExecuteFastAttack)
         end
     end)
 
+    local lastHit16 = 0
     RunService2.Heartbeat:Connect(function()
+        -- Vanta stability fix: throttle the seed InvokeServer; unthrottled
+        -- per-heartbeat invokes pile up as stale coroutines/tokens under lag.
+        local now = os.clock()
+        if now - lastHit16 < 0.12 then return end
+        lastHit16 = now
         pcall(tbl16.Execute)
     end)
 end
