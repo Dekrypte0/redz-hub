@@ -230,7 +230,7 @@ local function hosted_loadstring(source, chunk_name)
     end
 
     local cached = cache[key]
-    if cached then return cached end
+    if cached and not string.find(key, "%?v=", 1, true) then return cached end
 
     -- Vanta's Luau compiler rejects UTF-8 BOM (U+FEFF); ui.luau ships with one.
     if string.sub(source, 1, 3) == "\239\187\191" then
@@ -249,8 +249,12 @@ end
 
 getgenv().loadstring = hosted_loadstring
 
+-- Cache-bust every boot: the closure cache is keyed by URL, so a reload
+-- would otherwise reuse stale pre-fix modules (incl. the hanging seed
+-- invoke paths) and the hub would never actually update.
+local boot_nonce = tostring(os.clock()) .. "_" .. tostring(math.random(100000, 999999))
 local ok, loader = pcall(function()
-    return hosted_loadstring(HOST .. "loaderdeobfuscated.lua", "RedzLoader")
+    return hosted_loadstring(HOST .. "loaderdeobfuscated.lua?v=" .. boot_nonce, "RedzLoader")
 end)
 if not ok or type(loader) ~= "function" then
     diag("fetch_fail=" .. tostring(loader or ok))
@@ -261,9 +265,10 @@ diag("loader_compiled")
 
 local run_ok, run_err = pcall(loader)
 if run_ok then
-    diag("hub_loaded")
+    diag("hub_loaded boot=" .. boot_nonce)
     print("Redz Hub loaded (Vanta hosted loader)")
     getgenv().VANTA_REDZ_LOADED = true
+    getgenv().VANTA_BOOT_NONCE = boot_nonce
 else
     local tb = ""
     pcall(function()
