@@ -13590,65 +13590,115 @@ tbl16.Execute = function()
     if not humanoidRootPart2 then
         return
     end
-    local tbl17 = {}
+    local tool = character3:FindFirstChildOfClass("Tool")
+    if not tool or not (tool:GetAttribute("WeaponType") == "Melee" or tool:GetAttribute("WeaponType") == "Sword") then
+        return
+    end
 
-    local function scanFolder(folder)
-        if not folder then
-            return
+    local function hasTarget(range, origin, skipCharacter)
+        local function scanOne(folder)
+            if not folder then
+                return false
+            end
+            for _, v17 in ipairs(folder:GetChildren()) do
+                local humanoid = v17:FindFirstChild("Humanoid")
+                local humanoidRootPart3 = v17:FindFirstChild("HumanoidRootPart")
+                if humanoid and humanoidRootPart3 and humanoid.Health > 0 and v17 ~= skipCharacter and (humanoidRootPart3.Position - origin).Magnitude <= range then
+                    return true
+                end
+            end
+            return false
         end
-        for _, v17 in ipairs(folder:GetChildren()) do
-            local humanoid = v17:FindFirstChild("Humanoid")
-            local humanoidRootPart3 = v17:FindFirstChild("HumanoidRootPart")
-            if humanoid and humanoidRootPart3 and humanoid.Health > 0 and v17 ~= character3 and (humanoidRootPart3.Position - humanoidRootPart2.Position).Magnitude <= 60 then
-                for i, v18 in ipairs(v17:GetChildren()) do
-                    if v18:IsA("BasePart") then
-                        table.insert(tbl17, {v17, v18})
+        return scanOne(v12) or scanOne(v13)
+    end
+
+    local function buildHitList(range, origin, skipCharacter)
+        local list = {}
+        local function scanFolder(folder)
+            if not folder then
+                return
+            end
+            for _, v17 in ipairs(folder:GetChildren()) do
+                local humanoid = v17:FindFirstChild("Humanoid")
+                local humanoidRootPart3 = v17:FindFirstChild("HumanoidRootPart")
+                if humanoid and humanoidRootPart3 and humanoid.Health > 0 and v17 ~= skipCharacter and (humanoidRootPart3.Position - origin).Magnitude <= range then
+                    for i, v18 in ipairs(v17:GetChildren()) do
+                        if v18:IsA("BasePart") then
+                            table.insert(list, {v17, v18})
+                        end
                     end
                 end
             end
         end
+        scanFolder(v12)
+        scanFolder(v13)
+        return list
     end
 
-    scanFolder(v12)
-    scanFolder(v13)
-    local tool = character3:FindFirstChildOfClass("Tool")
-    if #tbl17 > 0 and tool and (tool:GetAttribute("WeaponType") == "Melee" or tool:GetAttribute("WeaponType") == "Sword") then
-        -- Vanta: original Redz seed-token hit registration. seed:InvokeServer()
-        -- returns promptly again, and the sealed RegisterHit carrying the
-        -- bxor'd token deals real damage (verified live). Plain RegisterHit
-        -- deals zero, so only the sealed path is sent.
-        local seedT0 = os.clock()
-        local ok, response = pcall(function()
-            return v14.Net.seed:InvokeServer()
+    -- Cheap pre-check so we do not spend a seed invoke when nothing is around.
+    if not hasTarget(60, humanoidRootPart2.Position, character3) then
+        return
+    end
+    -- Vanta: original Redz seed-token hit registration. seed:InvokeServer()
+    -- returns promptly again, and the sealed RegisterHit carrying the
+    -- bxor'd token deals real damage (verified live). Plain RegisterHit
+    -- deals zero, so only the sealed path is sent.
+    local seedT0 = os.clock()
+    local ok, response = pcall(function()
+        return v14.Net.seed:InvokeServer()
+    end)
+    local hitStats = getgenv().VantaHitStats
+    if hitStats then
+        hitStats.seedCount = hitStats.seedCount + 1
+        local seedDt = (os.clock() - seedT0) * 1000
+        hitStats.seedMs = hitStats.seedMs + seedDt
+        if seedDt > hitStats.maxSeedMs then
+            hitStats.maxSeedMs = seedDt
+        end
+    end
+    if not ok or response == nil then
+        return
+    end
+    -- Vanta: rebuild the hit list after the seed round trip so it matches
+    -- where we actually are when RegisterHit is sent. The old order scanned
+    -- first, so while tweening/flying the server received hits against
+    -- targets that were already out of range from our new position and
+    -- rubber-banded the character back.
+    character3 = localPlayer3.Character
+    humanoidRootPart2 = character3 and character3:FindFirstChild("HumanoidRootPart")
+    local tool2 = character3 and character3:FindFirstChildOfClass("Tool")
+    if not humanoidRootPart2 or not tool2 then
+        return
+    end
+    if not (tool2:GetAttribute("WeaponType") == "Melee" or tool2:GetAttribute("WeaponType") == "Sword") then
+        return
+    end
+    -- Tighten the radius while moving fast so a slightly lagging server
+    -- position still passes its own range check (no rubber-band).
+    local range = 60
+    local moveSpeed = hitStats and hitStats.moveSpeed or 0
+    if moveSpeed > 150 then
+        range = 60 - math.min(20, (moveSpeed - 150) * 0.05)
+    end
+    local tbl17 = buildHitList(range, humanoidRootPart2.Position, character3)
+    if #tbl17 == 0 then
+        return
+    end
+    local reRegisterAttack = v15 and v15["RE/RegisterAttack"]
+    if reRegisterAttack then
+        reRegisterAttack:FireServer()
+    end
+    local head = tbl17[1][1]:FindFirstChild("Head")
+    if not head then
+        return
+    end
+    if v16 then
+        local n4 = math.floor(Workspace:GetServerTimeNow() / 10 % 10) + 1
+        local RegisterHit = string.gsub("RE/RegisterHit", ".", function(arg)
+            return string.char(bit32.bxor(string.byte(arg), n4))
         end)
-        local hitStats = getgenv().VantaHitStats
-        if hitStats then
-            hitStats.seedCount = hitStats.seedCount + 1
-            local seedDt = (os.clock() - seedT0) * 1000
-            hitStats.seedMs = hitStats.seedMs + seedDt
-            if seedDt > hitStats.maxSeedMs then
-                hitStats.maxSeedMs = seedDt
-            end
-        end
-        if not ok or response == nil then
-            return
-        end
-        local reRegisterAttack = v15 and v15["RE/RegisterAttack"]
-        if reRegisterAttack then
-            reRegisterAttack:FireServer()
-        end
-        local head = tbl17[1][1]:FindFirstChild("Head")
-        if not head then
-            return
-        end
-        if v16 then
-            local n4 = math.floor(Workspace:GetServerTimeNow() / 10 % 10) + 1
-            local RegisterHit = string.gsub("RE/RegisterHit", ".", function(arg)
-                return string.char(bit32.bxor(string.byte(arg), n4))
-            end)
-            local v17 = bit32.bxor(attribute + 909090, response * 2)
-            cloneref(v16):FireServer(RegisterHit, v17, head, tbl17)
-        end
+        local v17 = bit32.bxor(attribute + 909090, response * 2)
+        cloneref(v16):FireServer(RegisterHit, v17, head, tbl17)
     end
 end
 
@@ -13661,15 +13711,24 @@ StartMainLoops = function()
     -- Net.seed:InvokeServer() first (original Redz protocol), but a small
     -- bounded set of workers may be in flight so the hit rate is not capped
     -- by a single round trip. Rate comes from getgenv().FastAttackRate.
+    -- Hits are held briefly after a big single-tick position jump (script or
+    -- game teleport) so we never attack from a position the server has not
+    -- accepted yet.
     local inFlight = 0
     local nextSlot = os.clock()
     local lastSlot = 0
+    local lastPos = nil
+    local lastPosAt = 0
+    local holdUntil = 0
     local hitStats = {
         fires = 0,
         seedCount = 0,
         seedMs = 0,
         maxSeedMs = 0,
         lastGapMs = 0,
+        moveSpeed = 0,
+        teleportHolds = 0,
+        suppressed = 0,
         started = os.clock(),
     }
     getgenv().VantaHitStats = hitStats
@@ -13678,7 +13737,7 @@ StartMainLoops = function()
             if not VantaCoreOwned() then
                 break
             end
-            local rate = tonumber(getgenv().FastAttackRate) or 15
+            local rate = tonumber(getgenv().FastAttackRate) or 12
             if rate < 1 then
                 rate = 1
             elseif rate > 40 then
@@ -13687,10 +13746,35 @@ StartMainLoops = function()
             local interval = 1 / rate
             local maxWorkers = math.clamp(math.ceil(rate * 0.12), 1, 4)
             local now = os.clock()
+            local char = plr.Character
+            local hrp = char and char:FindFirstChild("HumanoidRootPart")
+            if hrp then
+                local pos = hrp.Position
+                if lastPos then
+                    local jump = (pos - lastPos).Magnitude
+                    local dt = now - lastPosAt
+                    if dt < 1 / 240 then
+                        dt = 1 / 240
+                    end
+                    hitStats.moveSpeed = jump / dt
+                    if jump > 60 then
+                        holdUntil = math.max(holdUntil, now + 0.35)
+                        hitStats.teleportHolds = hitStats.teleportHolds + 1
+                    end
+                end
+                lastPos = pos
+                lastPosAt = now
+            else
+                lastPos = nil
+                hitStats.moveSpeed = 0
+            end
             if nextSlot < now - interval then
                 nextSlot = now
             end
-            if inFlight < maxWorkers and now >= nextSlot then
+            if now < holdUntil then
+                hitStats.suppressed = hitStats.suppressed + 1
+                nextSlot = now + interval
+            elseif inFlight < maxWorkers and now >= nextSlot then
                 if lastSlot > 0 then
                     hitStats.lastGapMs = (now - lastSlot) * 1000
                 end
