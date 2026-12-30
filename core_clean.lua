@@ -1,4 +1,11 @@
 -- Recovered Luau source by ZeroVector
+-- Vanta: generation token. Only the newest core load may drive teleports,
+-- attacks and loops; older copies left behind by a hot reload go inert.
+local VantaCoreToken = {}
+getgenv().VantaCoreToken = VantaCoreToken
+local function VantaCoreOwned()
+    return getgenv().VantaCoreToken == VantaCoreToken
+end
 local function __store_list(t, start, ...)
     for i = 1, select("#", ...) do
         t[start + i - 1] = (select(i, ...))
@@ -339,18 +346,10 @@ Attack.DistH = function(arg, arg2)
     return flag4
 end
 
--- Vanta: melee/sword tools are driven by the click swing driver; the core
--- only teleport-chases while a mob is genuinely far away (22+ studs).
-local function VantaIsMeleeTool(tool)
-    if not tool then
-        return false
-    end
-    local weaponType = tool:GetAttribute("WeaponType")
-    local tip = tool.ToolTip
-    return weaponType == "Melee" or weaponType == "Sword" or tip == "Melee" or tip == "Sword"
-end
-
 Attack.Kill = function(arg, arg2)
+    if not VantaCoreOwned() then
+        return
+    end
     if arg and arg2 then
         local humanoidRootPart2 = arg:FindFirstChild("HumanoidRootPart")
         if not humanoidRootPart2 then
@@ -368,37 +367,26 @@ Attack.Kill = function(arg, arg2)
         local tool = game.Players.LocalPlayer.Character:FindFirstChildOfClass("Tool")
         local toolTip = tool and tool:FindFirstChild("ToolTip") and tool.ToolTip or ""
 
-        -- Vanta stability fix: publish the active farm target for the swing
-        -- driver. The old code _tp'd here every call AND again in the Auto Farm
-        -- Level repeat (twice per 0.1s), which reset the character position
-        -- every tick so the server dropped melee hit registration. Under
-        -- Auto Farm Level / Auto Farm Nearest with a melee or sword tool we
-        -- only chase-teleport while far; the driver positions and clicks.
-        _G.__VantaKillTarget = arg
-        _G.__VantaKillTargetAt = os.clock()
-        local charRoot = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
-        local distToTarget = charRoot and (charRoot.Position - humanoidRootPart2.Position).Magnitude or math.huge
-        local farmDriven = (_G.Level or _G.AutoFarmNear) and VantaIsMeleeTool(tool) and distToTarget <= 22
+        -- Vanta: original Redz teleport-above targeting. Instant melee hits
+        -- now come from the restored seed-token hit registration in
+        -- tbl16.Execute, so no camera aim or hover driver is needed.
+        if toolTip == "Blox Fruit" then
+            _tp(humanoidRootPart2.CFrame * CFrame.new(0, 30, 0) * CFrame.Angles(0, math.rad(90), 0))
+        else
+            _tp(humanoidRootPart2.CFrame * CFrame.new(0, 10, 0) * CFrame.Angles(0, math.rad(180), 0))
+        end
 
-        if not farmDriven then
-            if toolTip == "Blox Fruit" then
-                _tp(humanoidRootPart2.CFrame * CFrame.new(0, 30, 0) * CFrame.Angles(0, math.rad(90), 0))
-            else
-                _tp(humanoidRootPart2.CFrame * CFrame.new(0, 10, 0) * CFrame.Angles(0, math.rad(180), 0))
-            end
-
-            if RandomCFrame then
-                task.wait(0.5)
-                _tp(humanoidRootPart2.CFrame * CFrame.new(0, 30, 25))
-                task.wait(0.5)
-                _tp(humanoidRootPart2.CFrame * CFrame.new(25, 30, 0))
-                task.wait(0.5)
-                _tp(humanoidRootPart2.CFrame * CFrame.new(-25, 30, 0))
-                task.wait(0.5)
-                _tp(humanoidRootPart2.CFrame * CFrame.new(0, 30, 25))
-                task.wait(0.5)
-                _tp(humanoidRootPart2.CFrame * CFrame.new(-25, 30, 0))
-            end
+        if RandomCFrame then
+            task.wait(0.5)
+            _tp(humanoidRootPart2.CFrame * CFrame.new(0, 30, 25))
+            task.wait(0.5)
+            _tp(humanoidRootPart2.CFrame * CFrame.new(25, 30, 0))
+            task.wait(0.5)
+            _tp(humanoidRootPart2.CFrame * CFrame.new(-25, 30, 0))
+            task.wait(0.5)
+            _tp(humanoidRootPart2.CFrame * CFrame.new(0, 30, 25))
+            task.wait(0.5)
+            _tp(humanoidRootPart2.CFrame * CFrame.new(-25, 30, 0))
         end
     end
 end
@@ -1943,7 +1931,7 @@ local VantaFlyPos = nil
 local VantaFlyActive = false
 
 VantaFarmFlyTo = function(cframe3)
-    if not cframe3 then
+    if not cframe3 or not VantaCoreOwned() then
         return
     end
     VantaFlyPos = cframe3.Position
@@ -1956,6 +1944,11 @@ end
 
 RunService.Heartbeat:Connect(function(dt)
     pcall(function()
+        if not VantaCoreOwned() then
+            VantaFlyActive = false
+            VantaFlyPos = nil
+            return
+        end
         if not VantaFlyActive or not VantaFlyPos then
             return
         end
@@ -1968,10 +1961,6 @@ RunService.Heartbeat:Connect(function(dt)
         if not part or part.Parent ~= workspace then
             VantaFlyActive = false
             VantaFlyPos = nil
-            return
-        end
-        -- hover/swing driver owns the character while it is swinging
-        if _G.__VantaSwingActive then
             return
         end
         local char = plr.Character
@@ -2008,6 +1997,9 @@ RunService.Heartbeat:Connect(function(dt)
 end)
 
 _tp = function(arg)
+    if not VantaCoreOwned() then
+        return
+    end
     local cframe3 = nil
 
     if typeof(arg) == "Vector3" then
@@ -2160,13 +2152,16 @@ end
 
 task.spawn(function()
     while task.wait() do
+        if not VantaCoreOwned() then
+            break
+        end
         pcall(function()
             local now, lastTPCall, n4, bodyVelocity, highlight, v7, v8, v9, v10, v11, v12, n5
             n5 = 1
 
             while true do
                 if n5 == 1 then
-                    if _G.__VantaSwingActive or ((not Core.Halloween or not Core.Halloween.Moving) and not _G.Auto_StartRaid and not _G.SailBoat_Hydra and not _G.WardenBoss and not _G.AutoFactory and not _G.HighestMirage and not _G.HCM and not _G.PGB and not _G.Leviathan1 and not _G.UPGDrago and not _G.Complete_Trials and not _G.TpDrago_Prehis and not _G.BuyDrago and not _G.AutoFireFlowers and not _G.DT_Uzoth and not _G.AutoBerry and not _G.Prefully and not _G.Prehis_Find and not _G.Prehis_Skills and not _G.Prehis_DB and not _G.Prehis_DE and not _G.FarmBlazeEM and not _G.Dojoo and not _G.CollectPresent and not _G.AutoLawKak and not _G.TpLab and not _G.AutoPhoenixF and not _G.AutoFarmChest and not _G.AutoHytHallow and not _G.LongsWord and not _G.BlackSpikey and not _G.AutoHolyTorch and not _G.TrainDrago and not _G.AutoSaber and not _G.FarmMastery_Dev and not _G.Auto_Fruit_Mastery and not _G.CitizenQuest and not _G.AutoEctoplasm and not _G.KeysRen and not _G.Auto_Rainbow_Haki and not _G.obsFarm and not _G.AutoBigmom and not _G.Doughv2 and not _G.AuraBoss and not _G.Raiding and not _G.Auto_Cavender and not _G.TpPly and not _G.Bartilo_Quest and not _G.Level and not _G.FarmEliteHunt and not _G.AutoZou and not _G.AutoFarm_Bone and not getgenv().AutoMaterial and not _G.CraftVM and not _G.FrozenTP and not _G.TPDoor and not _G.AcientOne and not _G.AutoFarmNear and not _G.AutoRaidCastle and not _G.DarkBladev3 and not _G.AutoFarmRaid and not _G.Auto_Cake_Prince and not _G.Addealer and _G.TPNpc ~= true and not _G.TwinHook and not _G.FindMirage and not _G.FarmChestM and not _G.Shark and not _G.TerrorShark and not _G.Piranha and not _G.MobCrew and not _G.SeaBeast1 and not _G.FishBoat and not _G.AutoPole and not _G.AutoPoleV2 and not _G.Auto_SuperHuman and not _G.AutoDeathStep and not _G.Auto_SharkMan_Karate and not _G.Auto_Electric_Claw and not _G.AutoDragonTalon and not _G.Auto_Def_DarkCoat and not _G.Auto_God_Human and not _G.Auto_Tushita and not _G.AutoMatSoul and not _G.AutoKenVTWO and not _G.AutoSerpentBow and not _G.AutoFMon and not _G.Auto_Soul_Guitar and not _G.TPGEAR and not _G.AutoSaw and not _G.AutoTridentW2 and not _G.AutoEvoRace and not _G.AutoGetQuestBounty and not _G.MarinesCoat and not _G.TravelDres and not _G.Defeating and not _G.DummyMan and not _G.Auto_Yama and not _G.Auto_SwanGG and not _G.SwanCoat and not _G.AutoEcBoss and not _G.Auto_Mink and not _G.Auto_Human and not _G.Auto_Skypiea and not _G.Auto_Fish and not _G.CDK_TS and not _G.CDK_YM and not _G.CDK and not _G.AutoFarmGodChalice and not _G.AutoFistDarkness and not _G.AutoMiror and not _G.Teleport and not _G.AutoKilo and not _G.AutoGetUsoap and not _G.Praying and not _G.TryLucky and not _G.AutoColShad and not _G.AutoUnHaki and not _G.Auto_DonAcces and not _G.AutoRipIngay and not _G.DragoV3 and not _G.DragoV1 and not _G.SailBoats and not NextIs and not _G.FarmGodChalice and not _G.IceBossRen and not senth and not senth2 and not _G.Lvthan and not _G.beasthunter and not _G.DangerLV and not _G.Relic123 and not _G.tweenKitsune and not _G.Collect_Ember and not _G.AutofindKitIs and not _G.snaguine and not _G.TwFruits and not _G.tweenKitShrine and not _G.Tp_LgS and not _G.Tp_MasterA and not _G.tweenShrine and not _G.FarmMastery_G and not _G.Auto_Gun_Mastery and not _G.FarmMastery_S and not _G.Auto_Mastery_All_Sword and not _G.FarmBoss and not _G.AutoFarmAllBoss and not _G.AutoFishSlap and not _G.FarmTyrant and not _G.FarmPhaBinh and not _G.AutoSpawnCP and not _G.AutoBerryH and not _G.AutoChestBP and not _G.FarmEliteHop and not _G.AutoHop_Dough and not _G.AutoDoughKing and not _G.AutoAttackDoughKing and not _G.StartEvent and not _G.AutoMysticIsland and not _G.AutoPlayerHunter and not _G.SafeMode and not _G.AutoKillMob and not _G.AutoStartPrehistoric and not _G.AutoUnHaki and not _G.AutoAttackRipIndra and not _G.AutoFarmIsland and not _G.AutoFarmDungeon and not _G.AutoFarmCandy and not _G.AutoTP_Gift and not _G.AutoTPGift and not _G.AutoTPAndCollect and not _G.MasterAutoLevel and not _G.MasterAutoCandy and not _G.TPFloor1 and not _G.TPFloor2 and not _G.TPFloor3 and not _G.TPFloor4 and not _G.AutoMagnetToken) then
+                    if ((not Core.Halloween or not Core.Halloween.Moving) and not _G.Auto_StartRaid and not _G.SailBoat_Hydra and not _G.WardenBoss and not _G.AutoFactory and not _G.HighestMirage and not _G.HCM and not _G.PGB and not _G.Leviathan1 and not _G.UPGDrago and not _G.Complete_Trials and not _G.TpDrago_Prehis and not _G.BuyDrago and not _G.AutoFireFlowers and not _G.DT_Uzoth and not _G.AutoBerry and not _G.Prefully and not _G.Prehis_Find and not _G.Prehis_Skills and not _G.Prehis_DB and not _G.Prehis_DE and not _G.FarmBlazeEM and not _G.Dojoo and not _G.CollectPresent and not _G.AutoLawKak and not _G.TpLab and not _G.AutoPhoenixF and not _G.AutoFarmChest and not _G.AutoHytHallow and not _G.LongsWord and not _G.BlackSpikey and not _G.AutoHolyTorch and not _G.TrainDrago and not _G.AutoSaber and not _G.FarmMastery_Dev and not _G.Auto_Fruit_Mastery and not _G.CitizenQuest and not _G.AutoEctoplasm and not _G.KeysRen and not _G.Auto_Rainbow_Haki and not _G.obsFarm and not _G.AutoBigmom and not _G.Doughv2 and not _G.AuraBoss and not _G.Raiding and not _G.Auto_Cavender and not _G.TpPly and not _G.Bartilo_Quest and not _G.Level and not _G.FarmEliteHunt and not _G.AutoZou and not _G.AutoFarm_Bone and not getgenv().AutoMaterial and not _G.CraftVM and not _G.FrozenTP and not _G.TPDoor and not _G.AcientOne and not _G.AutoFarmNear and not _G.AutoRaidCastle and not _G.DarkBladev3 and not _G.AutoFarmRaid and not _G.Auto_Cake_Prince and not _G.Addealer and _G.TPNpc ~= true and not _G.TwinHook and not _G.FindMirage and not _G.FarmChestM and not _G.Shark and not _G.TerrorShark and not _G.Piranha and not _G.MobCrew and not _G.SeaBeast1 and not _G.FishBoat and not _G.AutoPole and not _G.AutoPoleV2 and not _G.Auto_SuperHuman and not _G.AutoDeathStep and not _G.Auto_SharkMan_Karate and not _G.Auto_Electric_Claw and not _G.AutoDragonTalon and not _G.Auto_Def_DarkCoat and not _G.Auto_God_Human and not _G.Auto_Tushita and not _G.AutoMatSoul and not _G.AutoKenVTWO and not _G.AutoSerpentBow and not _G.AutoFMon and not _G.Auto_Soul_Guitar and not _G.TPGEAR and not _G.AutoSaw and not _G.AutoTridentW2 and not _G.AutoEvoRace and not _G.AutoGetQuestBounty and not _G.MarinesCoat and not _G.TravelDres and not _G.Defeating and not _G.DummyMan and not _G.Auto_Yama and not _G.Auto_SwanGG and not _G.SwanCoat and not _G.AutoEcBoss and not _G.Auto_Mink and not _G.Auto_Human and not _G.Auto_Skypiea and not _G.Auto_Fish and not _G.CDK_TS and not _G.CDK_YM and not _G.CDK and not _G.AutoFarmGodChalice and not _G.AutoFistDarkness and not _G.AutoMiror and not _G.Teleport and not _G.AutoKilo and not _G.AutoGetUsoap and not _G.Praying and not _G.TryLucky and not _G.AutoColShad and not _G.AutoUnHaki and not _G.Auto_DonAcces and not _G.AutoRipIngay and not _G.DragoV3 and not _G.DragoV1 and not _G.SailBoats and not NextIs and not _G.FarmGodChalice and not _G.IceBossRen and not senth and not senth2 and not _G.Lvthan and not _G.beasthunter and not _G.DangerLV and not _G.Relic123 and not _G.tweenKitsune and not _G.Collect_Ember and not _G.AutofindKitIs and not _G.snaguine and not _G.TwFruits and not _G.tweenKitShrine and not _G.Tp_LgS and not _G.Tp_MasterA and not _G.tweenShrine and not _G.FarmMastery_G and not _G.Auto_Gun_Mastery and not _G.FarmMastery_S and not _G.Auto_Mastery_All_Sword and not _G.FarmBoss and not _G.AutoFarmAllBoss and not _G.AutoFishSlap and not _G.FarmTyrant and not _G.FarmPhaBinh and not _G.AutoSpawnCP and not _G.AutoBerryH and not _G.AutoChestBP and not _G.FarmEliteHop and not _G.AutoHop_Dough and not _G.AutoDoughKing and not _G.AutoAttackDoughKing and not _G.StartEvent and not _G.AutoMysticIsland and not _G.AutoPlayerHunter and not _G.SafeMode and not _G.AutoKillMob and not _G.AutoStartPrehistoric and not _G.AutoUnHaki and not _G.AutoAttackRipIndra and not _G.AutoFarmIsland and not _G.AutoFarmDungeon and not _G.AutoFarmCandy and not _G.AutoTP_Gift and not _G.AutoTPGift and not _G.AutoTPAndCollect and not _G.MasterAutoLevel and not _G.MasterAutoCandy and not _G.TPFloor1 and not _G.TPFloor2 and not _G.TPFloor3 and not _G.TPFloor4 and not _G.AutoMagnetToken) then
                         n5 = 2
                     else
                         n5 = 9
@@ -3449,6 +3444,9 @@ end)
 
 task.spawn(function()
     while task.wait() do
+        if not VantaCoreOwned() then
+            break
+        end
         pcall(function()
             local v8, v9, v10, v11, v12, v13, n4
             n4 = 1
@@ -13530,32 +13528,10 @@ tbl15.GetAllTargets = function(arg)
 end
 
 tbl15.ExecuteFastAttack = function()
-    -- Vanta stability fix: the seed:InvokeServer() path below hangs forever
-    -- from executor context (verified live), pile-driving a backlog that
-    -- stalls all hitting. Kill-switch the whole fast-attack thread; the
-    -- __namecall MousePos hook + tool swings carry damage instead.
-    if getgenv().VANTA_DISABLE_FASTATTACK then return end
-    local character3 = localPlayer3.Character
-    if not character3 then
-        return
-    end
-
-    if not character3:FindFirstChildOfClass("Tool") then
-        return
-    end
-    local v16 = tbl15.GetAllTargets(character3)
-    if #v16 < 1 then
-        return
-    end
-    local v17 = tbl15.GetTargetParts(v16)
-    if #v17 < 1 then
-        return
-    end
-    local reRegisterHit = v15 and v15["RE/RegisterHit"]
-    local reRegisterAttack = v15 and v15["RE/RegisterAttack"]
-    if not reRegisterHit or not reRegisterAttack then return end
-    reRegisterAttack:FireServer(tbl15.Rate)
-    reRegisterHit:FireServer(v17[1][2], v17)
+    -- Vanta: plain RE/RegisterHit sent from script does not deal damage in
+    -- Blox Fruits; the server accepts hits through the sealed event with a
+    -- seed token, handled by tbl16.Execute. Kept as a no-op so nothing spams
+    -- the network with useless packets.
 end
 
 local v16 = nil
@@ -13592,6 +13568,9 @@ end
 InitializeHitRegistration()
 
 tbl16.Execute = function()
+    if not VantaCoreOwned() then
+        return
+    end
     local character3 = localPlayer3.Character
     if not character3 then
         return
@@ -13602,59 +13581,50 @@ tbl16.Execute = function()
     end
     local tbl17 = {}
 
-    ScanFolder = function(arg)
-        local children = arg:GetChildren()
-        local n4 = 0
-        local n5 = #children + 0
-
-        while true do
-            local n6 = n4 + 1
-            if n6 > n5 then
-                break
-            end
-            n4 = n6
-            local v17 = children[n6]
+    local function scanFolder(folder)
+        if not folder then
+            return
+        end
+        for _, v17 in ipairs(folder:GetChildren()) do
             local humanoid = v17:FindFirstChild("Humanoid")
             local humanoidRootPart3 = v17:FindFirstChild("HumanoidRootPart")
-
             if humanoid and humanoidRootPart3 and humanoid.Health > 0 and v17 ~= character3 and (humanoidRootPart3.Position - humanoidRootPart2.Position).Magnitude <= 60 then
-                local children2 = v17:GetChildren()
-
-                for i, v18 in ipairs(children2) do
+                for i, v18 in ipairs(v17:GetChildren()) do
                     if v18:IsA("BasePart") then
                         table.insert(tbl17, {v17, v18})
                     end
                 end
-
-                n4 = n6
             end
         end
     end
 
-    ScanFolder(v12)
-    ScanFolder(v13)
+    scanFolder(v12)
+    scanFolder(v13)
     local tool = character3:FindFirstChildOfClass("Tool")
-
     if #tbl17 > 0 and tool and (tool:GetAttribute("WeaponType") == "Melee" or tool:GetAttribute("WeaponType") == "Sword") then
-        -- Vanta stability fix: seed:InvokeServer() never returns from
-        -- executor context and piles up coroutines behind it. Skip the
-        -- encrypted-token hit; the plain RE/RegisterHit below still fires.
-        local response = 0
-        local reRegisterHit = v15["RE/RegisterHit"]
-        v15["RE/RegisterAttack"]:FireServer()
+        -- Vanta: original Redz seed-token hit registration. seed:InvokeServer()
+        -- returns promptly again, and the sealed RegisterHit carrying the
+        -- bxor'd token deals real damage (verified live). Plain RegisterHit
+        -- deals zero, so only the sealed path is sent.
+        local ok, response = pcall(function()
+            return v14.Net.seed:InvokeServer()
+        end)
+        if not ok or response == nil then
+            return
+        end
+        local reRegisterAttack = v15 and v15["RE/RegisterAttack"]
+        if reRegisterAttack then
+            reRegisterAttack:FireServer()
+        end
         local head = tbl17[1][1]:FindFirstChild("Head")
         if not head then
             return
         end
-        reRegisterHit:FireServer(head, tbl17, {})
-
         if v16 then
             local n4 = math.floor(Workspace:GetServerTimeNow() / 10 % 10) + 1
-
             local RegisterHit = string.gsub("RE/RegisterHit", ".", function(arg)
                 return string.char(bit32.bxor(string.byte(arg), n4))
             end)
-
             local v17 = bit32.bxor(attribute + 909090, response * 2)
             cloneref(v16):FireServer(RegisterHit, v17, head, tbl17)
         end
@@ -13666,111 +13636,32 @@ DisableCameraShake = function()
 end
 
 StartMainLoops = function()
-    task.spawn(function()
-        while task.wait(tbl15.Rate) do
-            -- Vanta stability fix: an unhandled error here used to kill this
-            -- thread permanently (hitting stops until re-execute).
-            pcall(tbl15.ExecuteFastAttack)
-        end
-    end)
-
     local lastHit16 = 0
+    local seedBusy = false
     RunService2.Heartbeat:Connect(function()
-        -- Vanta stability fix: throttle the seed InvokeServer; unthrottled
-        -- per-heartbeat invokes pile up as stale coroutines/tokens under lag.
+        -- Vanta: one seed-sealed RegisterHit in flight at a time, ~10/s.
+        -- If seed ever stalls the busy guard stops coroutine pile-up.
+        if seedBusy or not VantaCoreOwned() then
+            return
+        end
         local now = os.clock()
-        if now - lastHit16 < 0.12 then return end
+        if now - lastHit16 < 0.1 then
+            return
+        end
         lastHit16 = now
+        seedBusy = true
         pcall(tbl16.Execute)
+        seedBusy = false
     end)
 end
 
 StartMainLoops()
 
--- Vanta stability fix: swing driver for Auto Farm Level / Auto Farm Nearest.
--- The recovered core only teleported on top of mobs and never clicked, and
--- its 0.1s double _tp reset the character every tick so the server dropped
--- melee hit registration (clicks fired tool.Activated but dealt 0 damage).
--- Old-style hover: park the character directly above the target (original
--- Attack.Kill parked at +10) while aiming the camera at its Head and
--- clicking its on-screen position every ~0.42s. Live pose tests confirmed
--- hits register from directly above at up=10/h=0 and up=8/h=0. Hover height
--- is 7.5 so an older loaded driver copy (which repositions only outside its
--- 2..8.5 envelope) keeps its hands off and does not fight this position.
-task.spawn(function()
-    local lastClick = 0
-    local lastTarget = nil
-
-    while task.wait(0.08) do
-        pcall(function()
-            local killTarget = _G.__VantaKillTarget
-            local killAt = _G.__VantaKillTargetAt or 0
-            local char = plr.Character
-            local hum = char and char:FindFirstChildOfClass("Humanoid")
-            local hrp = char and char:FindFirstChild("HumanoidRootPart")
-            local tool = char and char:FindFirstChildOfClass("Tool")
-
-            local target = nil
-            if (_G.Level or _G.AutoFarmNear) and hum and hum.Health > 0 and hrp and VantaIsMeleeTool(tool) and killTarget and (os.clock() - killAt) <= 0.8 then
-                local th = killTarget:FindFirstChildOfClass("Humanoid")
-                local tr = killTarget:FindFirstChild("HumanoidRootPart")
-                if th and th.Health > 0 and tr and tr.Parent ~= nil and killTarget.Parent ~= nil then
-                    if (tr.Position - hrp.Position).Magnitude <= 40 then
-                        target = killTarget
-                    end
-                end
-            end
-
-            if not target then
-                _G.__VantaSwingActive = false
-                lastTarget = nil
-                return
-            end
-
-            -- While the driver is steering, release the core's tween/sync
-            -- state so it does not overwrite the character CFrame each frame.
-            _G.__VantaSwingActive = true
-            getgenv().LastTPCall = 0
-            if tbl6.Tween then
-                tbl6.Tween:Cancel()
-            end
-            tbl6.Target = nil
-
-            local tr = target:FindFirstChild("HumanoidRootPart")
-            local aim = target:FindFirstChild("Head") or target:FindFirstChild("UpperTorso") or tr
-            local now = os.clock()
-
-            -- Old-style hover: sit 7.5 studs directly above the target's root
-            -- (original Attack.Kill style, within the tested hit envelope),
-            -- tracking its XZ every tick with the original 180-degree yaw.
-            local hoverPos = tr.Position + Vector3.new(0, 7.5, 0)
-            local desired = CFrame.new(hoverPos) * (tr.CFrame - tr.Position) * CFrame.Angles(0, math.rad(180), 0)
-            hrp.CFrame = desired
-            part.CFrame = desired
-            lastTarget = target
-
-            local cam = workspace.CurrentCamera
-            if cam then
-                cam.CFrame = CFrame.lookAt(cam.CFrame.Position, aim.Position)
-                local camDist = (cam.CFrame.Position - hrp.Position).Magnitude
-                if now - lastClick >= 0.42 and camDist <= 120 then
-                    local sp = cam:WorldToViewportPoint(aim.Position)
-                    local vp = cam.ViewportSize
-                    if sp.Z > 0 and sp.X >= 0 and sp.Y >= 0 and sp.X <= vp.X and sp.Y <= vp.Y then
-                        if type(mousemoveabs) == "function" and type(mouse1click) == "function" then
-                            mousemoveabs(sp.X, sp.Y)
-                            mouse1click(sp.X, sp.Y)
-                            lastClick = os.clock()
-                        end
-                    end
-                end
-            end
-        end)
-    end
-end)
-
 task.spawn(function()
     while task.wait(Sec) do
+        if not VantaCoreOwned() then
+            break
+        end
         if _G.Level then
             pcall(function()
                 local character3 = plr.Character
@@ -13868,16 +13759,7 @@ task.spawn(function()
                                     if not Attack.Alive(child) or not humanoidRootPart3.Parent then
                                         break
                                     end
-                                    -- Vanta stability fix: only chase-teleport when
-                                    -- actually far. The old per-tick _tp here (plus
-                                    -- Attack.Kill's own _tp) reset the character
-                                    -- every 0.1s and the server dropped the melee
-                                    -- hits; the swing driver now holds position.
-                                    local charTool = character3:FindFirstChildOfClass("Tool")
-                                    local distMob = humanoidRootPart2 and (humanoidRootPart2.Position - humanoidRootPart3.Position).Magnitude or math.huge
-                                    if distMob > 22 or not VantaIsMeleeTool(charTool) then
-                                        _tp(humanoidRootPart3.CFrame * CFrame.new(0, 20, 0))
-                                    end
+                                    _tp(humanoidRootPart3.CFrame * CFrame.new(0, 20, 0))
                                     Attack.Kill(child, _G.Level)
                                 until not GuiShown("Quest") or not _G.Level or not child.Parent or not Attack.Alive(child)
 
