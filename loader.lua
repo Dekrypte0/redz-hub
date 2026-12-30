@@ -9,7 +9,24 @@
                   Icons.lua, chest.lua, ServerReporter.luau
 ]]
 
-local HOST = "https://raw.githubusercontent.com/Dekrypte0/redz-hub/refs/heads/main/"
+-- Vanta caches HTTP responses by exact URL string: query strings are ignored
+-- and path letter case is kept. Vary the owner/repo case per boot; GitHub
+-- treats owner/repo names case-insensitively, so every boot gets a fresh URL.
+local BOOT_SEED = tostring(os.clock()) .. "_" .. tostring(math.random(100000, 999999))
+local function mixed_case(s)
+    local out = {}
+    for i = 1, #s do
+        local c = string.sub(s, i, i)
+        if string.find(c, "%a") then
+            out[i] = (math.random(0, 1) == 1) and string.upper(c) or string.lower(c)
+        else
+            out[i] = c
+        end
+    end
+    return table.concat(out)
+end
+local HOST = "https://raw.githubusercontent.com/" .. mixed_case("Dekrypte0") .. "/" .. mixed_case("redz-hub") .. "/refs/heads/main/"
+getgenv().VANTA_HOST = HOST
 
 local function diag(msg)
     pcall(function()
@@ -241,7 +258,7 @@ local function get_shared_env()
     return shared_env
 end
 
-local boot_nonce = tostring(os.clock()) .. "_" .. tostring(math.random(100000, 999999))
+local boot_nonce = BOOT_SEED
 -- Publish before any module fetch: loaderdeobfuscated.lua appends this nonce
 -- to its core/ui URLs so Vanta's game:HttpGet cache cannot serve stale bytes.
 getgenv().VANTA_BOOT_NONCE = boot_nonce

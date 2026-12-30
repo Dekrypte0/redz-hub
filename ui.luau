@@ -174,10 +174,11 @@ local function loadIconMap()
     for k, v in pairs(BuiltinIcons) do
         IconMap[k] = v
     end
+    local host = (getgenv and getgenv().VANTA_HOST) or "https://raw.githubusercontent.com/Dekrypte0/redz-hub/refs/heads/main/"
     local nonce = tostring(os.clock()) .. "_" .. tostring(math.random(100000, 999999))
     local urls = {
-        "https://raw.githubusercontent.com/Dekrypte0/redz-hub/refs/heads/main/Icons.lua?v=" .. nonce,
-        "https://raw.githubusercontent.com/Dekrypte0/redz-hub/refs/heads/main/Utils/Icons.lua?v=" .. nonce,
+        host .. "Icons.lua?v=" .. nonce,
+        host .. "Utils/Icons.lua?v=" .. nonce,
     }
     for _, url in ipairs(urls) do
         local loaded = false
