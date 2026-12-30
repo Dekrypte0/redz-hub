@@ -3888,10 +3888,12 @@ do
         Increment = 2,
         Callback = function(walkSpeed)
             getgenv().VantaWalkSpeed = walkSpeed
-            local character = plr and plr.Character
-            local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-            if humanoid then
-                humanoid.WalkSpeed = walkSpeed
+            if walkSpeed ~= 16 then
+                local character = plr and plr.Character
+                local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+                if humanoid then
+                    humanoid.WalkSpeed = walkSpeed
+                end
             end
         end,
     })

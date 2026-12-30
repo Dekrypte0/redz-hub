@@ -13753,20 +13753,72 @@ task.spawn(function()
 end)
 
 task.spawn(function()
-    while task.wait(0.4) do
-        if not VantaCoreOwned() then
-            break
+    -- Vanta: the game rewrites Humanoid.WalkSpeed every frame (observed 36),
+    -- so re-assert the chosen speed on the property signal and on each step.
+    local vantaWalkConn = nil
+    local vantaWalkHumanoid = nil
+    local function vantaApplyWalk()
+        local target = getgenv().VantaWalkSpeed
+        if not target or target == 16 then
+            return
         end
-        local walkSpeed = getgenv().VantaWalkSpeed
-        if walkSpeed and walkSpeed ~= 16 then
+        local character3 = plr.Character
+        local humanoid = character3 and character3:FindFirstChildOfClass("Humanoid")
+        if humanoid and humanoid.Health > 0 and humanoid.WalkSpeed ~= target then
             pcall(function()
-                local character3 = plr.Character
-                local humanoid = character3 and character3:FindFirstChildOfClass("Humanoid")
-                if humanoid and humanoid.Health > 0 and humanoid.WalkSpeed ~= walkSpeed then
-                    humanoid.WalkSpeed = walkSpeed
+                humanoid.WalkSpeed = target
+            end)
+        end
+    end
+    local function vantaHookWalk(humanoid)
+        if humanoid == vantaWalkHumanoid then
+            return
+        end
+        if vantaWalkConn then
+            pcall(function()
+                vantaWalkConn:Disconnect()
+            end)
+            vantaWalkConn = nil
+        end
+        vantaWalkHumanoid = humanoid
+        if humanoid then
+            vantaWalkConn = humanoid:GetPropertyChangedSignal("WalkSpeed"):Connect(function()
+                local target = getgenv().VantaWalkSpeed
+                if target and target ~= 16 and humanoid.Parent and humanoid.WalkSpeed ~= target then
+                    pcall(function()
+                        humanoid.WalkSpeed = target
+                    end)
                 end
             end)
         end
+    end
+    RunService2.Stepped:Connect(function()
+        if VantaCoreOwned() then
+            vantaApplyWalk()
+        end
+    end)
+    RunService2.Heartbeat:Connect(function()
+        if VantaCoreOwned() then
+            vantaApplyWalk()
+        end
+    end)
+    while task.wait(0.25) do
+        if not VantaCoreOwned() then
+            if vantaWalkConn then
+                pcall(function()
+                    vantaWalkConn:Disconnect()
+                end)
+            end
+            break
+        end
+        pcall(function()
+            local character3 = plr.Character
+            local humanoid = character3 and character3:FindFirstChildOfClass("Humanoid")
+            if humanoid and humanoid ~= vantaWalkHumanoid then
+                vantaHookWalk(humanoid)
+            end
+            vantaApplyWalk()
+        end)
     end
 end)
 
