@@ -1928,6 +1928,85 @@ requestentrance = function(arg)
     end
 end
 
+-- Vanta: frame-accurate farm flight driver.
+-- Upstream _tp tweens a floating "Rip_Indra" part and the sync loop copies it
+-- onto the character, but cancels the whole tween whenever the character is
+-- more than 200 studs behind the part. During long Auto Farm Level flights
+-- (e.g. Dressrosa -> Ship Steward spawn, ~30k studs) streaming hitches make
+-- the tweened part jump more than 200 studs in a single frame, so the flight
+-- is cancelled and restarted over and over; effective speed collapsed to a
+-- crawl. While Auto Farm Level or Auto Farm Nearest is on, _tp hands its
+-- destination here instead: HRP and the part are moved together every
+-- Heartbeat from the character's real position with the frame delta clamped,
+-- so a hitch never throws away progress and no single frame jumps far.
+local VantaFlyPos = nil
+local VantaFlyActive = false
+
+VantaFarmFlyTo = function(cframe3)
+    if not cframe3 then
+        return
+    end
+    VantaFlyPos = cframe3.Position
+    VantaFlyActive = true
+    if tbl6.Tween then
+        tbl6.Tween:Cancel()
+    end
+    tbl6.Target = nil
+end
+
+RunService.Heartbeat:Connect(function(dt)
+    pcall(function()
+        if not VantaFlyActive or not VantaFlyPos then
+            return
+        end
+        if not (_G.Level or _G.AutoFarmNear) then
+            VantaFlyActive = false
+            VantaFlyPos = nil
+            return
+        end
+        -- only the newest hub load owns workspace.Rip_Indra; older copies go quiet
+        if not part or part.Parent ~= workspace then
+            VantaFlyActive = false
+            VantaFlyPos = nil
+            return
+        end
+        -- hover/swing driver owns the character while it is swinging
+        if _G.__VantaSwingActive then
+            return
+        end
+        local char = plr.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+        if not hum or not hrp or hum.Health <= 0 then
+            return
+        end
+        local pos = hrp.Position
+        local target = VantaFlyPos
+        local delta = target - pos
+        local dist = delta.Magnitude
+        if dist <= 2 then
+            VantaFlyActive = false
+            VantaFlyPos = nil
+            return
+        end
+        local speed
+        if dist <= 15 then
+            speed = getgenv().TweenSpeedNear or 500
+        else
+            speed = getgenv().TweenSpeedFar or 500
+        end
+        local step = speed * math.min(dt, 0.1)
+        if step >= dist then
+            pos = target
+        else
+            pos = pos + delta.Unit * step
+        end
+        local cf = CFrame.new(pos)
+        hrp.CFrame = cf
+        part.CFrame = cf
+    end)
+end)
+
 _tp = function(arg)
     local cframe3 = nil
 
@@ -1993,6 +2072,13 @@ _tp = function(arg)
     local humanoidRootPart3 = character4 and character4:FindFirstChild("HumanoidRootPart")
     local v7 = humanoidRootPart3
     if not humanoidRootPart3 or not part or part.Parent ~= workspace then
+        return
+    end
+
+    -- Vanta: farm chases fly through the frame-accurate driver above instead
+    -- of the tween+sync path (which resets on >200-stud hitch separation).
+    if _G.Level or _G.AutoFarmNear then
+        VantaFarmFlyTo(cframe3)
         return
     end
 
