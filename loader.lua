@@ -1,5 +1,5 @@
 --[[
-    Redz Hub — Vanta hosted loader
+    Vanta Hub — hosted loader
 
     Execute this one file in Vanta. It installs our own loadstring (backed by
     Vanta's native Luau compiler) and redirects every module fetch to:
@@ -34,7 +34,7 @@ local function redirect(url)
     if type(url) ~= "string" then return url end
     local mapped = REDIRECTS[url]
     if mapped then return HOST .. mapped end
-    -- ui.luau builds its Icons fallback URL from its GitHubOwner field
+    -- ui.luau fetches the hosted icon map via any URL ending /Utils/Icons.lua
     if string.find(url, "/Utils/Icons%.lua$") then return HOST .. "Icons.lua" end
     return url
 end
@@ -262,7 +262,7 @@ local function hosted_loadstring(source, chunk_name)
         -- the only path that both redirects and skips the stale cache.
         local ok, body = pcall(fresh_get, source)
         if not ok or type(body) ~= "string" or #body == 0 then
-            return nil, "Redz loader: failed to fetch " .. tostring(source)
+            return nil, "Vanta loader: failed to fetch " .. tostring(source)
         end
         source = body
         diag("fetch " .. tostring(#source) .. "B <- " .. tostring(key):sub(1, 90))
@@ -276,7 +276,7 @@ local function hosted_loadstring(source, chunk_name)
         source = string.sub(source, 4)
     end
 
-    local fn, err = vanta_loadstring(source, chunk_name or "RedzHosted")
+    local fn, err = vanta_loadstring(source, chunk_name or "VantaHosted")
     if fn then
         pcall(setfenv, fn, get_shared_env())
         cache[key] = fn
@@ -290,11 +290,11 @@ getgenv().loadstring = hosted_loadstring
 
 -- Cache-bust every boot: the closure cache is keyed by URL (see hosted_loadstring).
 local ok, loader = pcall(function()
-    return hosted_loadstring(HOST .. "loaderdeobfuscated.lua?v=" .. boot_nonce, "RedzLoader")
+    return hosted_loadstring(HOST .. "loaderdeobfuscated.lua?v=" .. boot_nonce, "VantaLoader")
 end)
 if not ok or type(loader) ~= "function" then
     diag("fetch_fail=" .. tostring(loader or ok))
-    warn("Redz loader: failed to load loaderdeobfuscated.lua ->", tostring(loader or ok))
+    warn("Vanta loader: failed to load loaderdeobfuscated.lua ->", tostring(loader or ok))
     return
 end
 diag("loader_compiled")
@@ -302,8 +302,8 @@ diag("loader_compiled")
 local run_ok, run_err = pcall(loader)
 if run_ok then
     diag("hub_loaded boot=" .. boot_nonce)
-    print("Redz Hub loaded (Vanta hosted loader)")
-    getgenv().VANTA_REDZ_LOADED = true
+    print("Vanta Hub loaded (hosted loader)")
+    getgenv().VANTA_HUB_LOADED = true
     getgenv().VANTA_BOOT_NONCE = boot_nonce
 else
     local tb = ""
@@ -311,5 +311,5 @@ else
         tb = debug.traceback and tostring(debug.traceback(run_err)) or ""
     end)
     diag("runtime_err=" .. tostring(run_err):sub(1, 400) .. " TRACE=" .. tb:sub(1, 900))
-    warn("Redz loader: runtime error ->", tostring(run_err))
+    warn("Vanta loader: runtime error ->", tostring(run_err))
 end

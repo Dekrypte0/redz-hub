@@ -66,7 +66,7 @@ senth = false
 senth2 = false
 SoulGuitar = false
 KenTest = true
-debug = false
+dojoDebug = false
 Brazier1 = false
 Brazier2 = false
 Brazier3 = false
@@ -1327,116 +1327,96 @@ CDKEnsureDoor = function()
     return false
 end
 
+local VantaInfinityLoops = {}
+
 getInfinity_Ability = function(arg, arg2)
-    local n4, n5, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16, v17, v18, v19, v20, v21, v22, n6
-    n6 = 1
-
-    while true do
-        if n6 == 1 then
-            n4 = 775629714
-
-            if Root then
-                n6 = 2
-            else
-                n6 = 16
-            end
-        elseif n6 == 2 then
-            n5 = 601921087
-
-            if arg == "Soru" and arg2 then
-                n6 = 7
-            else
-                n6 = 3
-            end
-        elseif n6 == 3 then
-            if arg == "Energy" and arg2 then
-                n6 = 6
-            else
-                n6 = 4
-            end
-        elseif n6 == 4 then
-            if arg == "Observation" and arg2 then
-                n6 = 5
-            else
-                n6 = 15
-            end
-        elseif n6 == 5 then
-            plr.VisionRadius.Value = math.huge
-            n6 = 15
-        elseif n6 == 6 then
-            plr.Character.Energy.Changed:connect(function()
-                if arg2 then
-                    plr.Character.Energy.Value = Energy
-                end
-            end)
-
-            n6 = 15
-        elseif n6 == 7 then
-            v7 = next
-            v8, v9 = getgc()
-            v10 = v9
-            v11 = v7
-            v12 = v8
-            n6 = 8
-        elseif n6 == 8 then
-            v13, v14 = v11(v12, v10)
-
-            if v13 == nil then
-                n6 = 15
-            else
-                n6 = 9
-            end
-        elseif n6 == 9 then
-            v10 = v13
-
-            if plr.Character.Soru and typeof(v14) == "function" and getfenv(v14).script == plr.Character.Soru then
-                n6 = 10
-            else
-                n6 = 8
-            end
-        elseif n6 == 10 then
-            v15 = next
-            v16, v17 = getupvalues(v14)
-            v18 = v11
-            v19 = v12
-            v20 = v17
-            n6 = 11
-        elseif n6 == 11 then
-            v21, v22 = v15(v16, v20)
-
-            if v21 == nil then
-                n6 = 14
-            else
-                n6 = 12
-            end
-        elseif n6 == 12 then
-            v20 = v21
-
-            if typeof(v22) == "table" then
-                n6 = 13
-            else
-                n6 = 11
-            end
-        elseif n6 == 13 then
-            task.wait(Sec)
-            v22.LastUse = 0
-
-            if arg2 and plr.Character.Humanoid.Health > 0 then
-                n6 = 13
-            else
-                n6 = 11
-            end
-        elseif n6 == 14 then
-            v10 = v13
-            v11 = v18
-            v12 = v19
-            n6 = 8
-        elseif n6 == 15 then
-            return
-        elseif n6 == 16 then
-            return
-        end
+    if not arg2 or VantaInfinityLoops[arg] then
+        return
     end
+    VantaInfinityLoops[arg] = true
+
+    task.spawn(function()
+        local savedVision = nil
+
+        while VantaCoreOwned() do
+            local active
+            if arg == "Energy" then
+                active = infEnergy and true or false
+            elseif arg == "Soru" then
+                active = _G.InfSoru and true or false
+            elseif arg == "Observation" then
+                active = _G.InfiniteObRange and true or false
+            else
+                active = arg2 and true or false
+            end
+
+            if arg == "Observation" then
+                pcall(function()
+                    local vision = plr:FindFirstChild("VisionRadius")
+                    if vision then
+                        if active then
+                            if savedVision == nil then
+                                savedVision = vision.Value
+                            end
+                            if vision.Value ~= 1e9 then
+                                vision.Value = 1e9
+                            end
+                        elseif savedVision ~= nil then
+                            vision.Value = savedVision
+                            savedVision = nil
+                        end
+                    end
+                end)
+            elseif active then
+                pcall(function()
+                    local char = plr.Character
+                    if not char then
+                        return
+                    end
+                    local energy = char:FindFirstChild("Energy")
+                    if energy then
+                        local target = math.max(tonumber(Energy) or 0, tonumber(energy.MaxValue) or 0)
+                        if target > 0 and energy.Value ~= target then
+                            energy.Value = target
+                        end
+                    end
+                    if arg == "Soru" then
+                        if char.GetAttribute and char:GetAttribute("FlashstepCooldown") ~= 0 then
+                            char:SetAttribute("FlashstepCooldown", 0)
+                        end
+                        local soru = char:FindFirstChild("Soru")
+                        if soru and soru.GetAttributes then
+                            for attr, value in pairs(soru:GetAttributes()) do
+                                if type(value) == "number" then
+                                    local lower = string.lower(attr)
+                                    if (string.find(lower, "cooldown", 1, true) or string.find(lower, "lastuse", 1, true)) and value ~= 0 then
+                                        soru:SetAttribute(attr, 0)
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end)
+            end
+
+            if not active then
+                if arg == "Observation" and savedVision ~= nil then
+                    pcall(function()
+                        local vision = plr:FindFirstChild("VisionRadius")
+                        if vision then
+                            vision.Value = savedVision
+                        end
+                    end)
+                    savedVision = nil
+                end
+                break
+            end
+
+            task.wait(arg == "Observation" and 0.5 or 0.15)
+        end
+
+        VantaInfinityLoops[arg] = nil
+    end)
 end
 
 Hop = function()
@@ -10895,10 +10875,10 @@ spawn(function()
                 local v11 = response
                 local v12 = printBeltName(response)
 
-                if debug == false and not response and not v12 then
+                if dojoDebug == false and not response and not v12 then
                     _tp(CFrame.new(5865.0234375, 1208.3154296875, 871.15185546875))
-                    debug = true
-                elseif debug == true and (CFrame.new(5865.0234375, 1208.3154296875, 871.15185546875).Position - plr.Character.HumanoidRootPart.Position).Magnitude <= 50 then
+                    dojoDebug = true
+                elseif dojoDebug == true and (CFrame.new(5865.0234375, 1208.3154296875, 871.15185546875).Position - plr.Character.HumanoidRootPart.Position).Magnitude <= 50 then
                     if v12 == "White" then
                         local v13 = GetConnectionEnemies("Skull Slayer")
 
@@ -11006,7 +10986,7 @@ spawn(function()
                 end
 
                 if not v11 then
-                    debug = false
+                    dojoDebug = false
                     replicated.Modules.Net:FindFirstChild("RF/InteractDragonQuest"):InvokeServer(unpack({{NPC = "Dojo Trainer", Command = "ClaimQuest"}}))
                 end
             end)
@@ -12983,6 +12963,21 @@ IsRaidActive = function()
 end
 
 task.spawn(function()
+    while VantaCoreOwned() do
+        task.wait(1)
+        if _G.AutoSelectDungeon then
+            pcall(function()
+                local chip = _G.SelectChip
+                if type(chip) == "string" and chip ~= "" and not IsRaidActive() then
+                    replicated.Remotes.CommF_:InvokeServer("RaidsNpc", "Select", chip)
+                end
+            end)
+        end
+    end
+end)
+
+
+task.spawn(function()
     local n4 = 0
 
     while task.wait(0.5) do
@@ -13406,15 +13401,25 @@ get_Monster = function()
 end
 
 Actived = function()
-    local tool = game.Players.LocalPlayer.Character:FindFirstChildOfClass("Tool")
-    local v11 = next
-    local v12, v13 = getconnections(tool.Activated)
-
-    for k, v14 in v11, v12, v13 do
-        if typeof(v14.Function) == "function" then
-            getupvalues(v14.Function)
+    pcall(function()
+        local tool = game.Players.LocalPlayer.Character:FindFirstChildOfClass("Tool")
+        if not tool then
+            return
         end
-    end
+        local signal = tool.Activated
+        if not signal then
+            return
+        end
+        local ok, connections = pcall(getconnections, signal)
+        if not ok or type(connections) ~= "table" then
+            return
+        end
+        for k, v14 in pairs(connections) do
+            if typeof(v14.Function) == "function" and type(getupvalues) == "function" then
+                getupvalues(v14.Function)
+            end
+        end
+    end)
 end
 
 task.spawn(function()
@@ -14155,12 +14160,12 @@ task.spawn(function()
 end)
 
 spawn(function()
-    while wait() do
+    while VantaCoreOwned() and wait() do
         pcall(function()
             if _G.AimMethod and ABmethod == "Aim Player" then
-                local v17 = Players2:FindFirstChild(getgenv().PlayersList)
+                local v17 = Players2:FindFirstChild(_G.PlayersList or getgenv().PlayersList)
 
-                if v17 and v17.Character and v17.Character:FindFirstChild("HumanoidRootPart") and v17.Team ~= localPlayer4.Team then
+                if v17 and v17 ~= localPlayer4 and v17.Character and v17.Character:FindFirstChild("HumanoidRootPart") and (_G.NoAimTeam or v17.Team ~= localPlayer4.Team) then
                     MousePos = v17.Character.HumanoidRootPart.Position
                 end
             end
@@ -14169,14 +14174,19 @@ spawn(function()
 end)
 
 spawn(function()
-    while wait() do
+    while VantaCoreOwned() and wait() do
         pcall(function()
             if _G.AimMethod and ABmethod == "Nearest Aim" then
                 local huge = math.huge
+                local myChar = localPlayer4.Character
+                local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+                if not myRoot then
+                    return
+                end
 
                 for k, player in pairs(Players2:GetPlayers()) do
-                    if player ~= localPlayer4 and player.Team ~= localPlayer4.Team and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
-                        local magnitude = (player.Character.HumanoidRootPart.Position - localPlayer4.Character.HumanoidRootPart.Position).Magnitude
+                    if player ~= localPlayer4 and (_G.NoAimTeam or player.Team ~= localPlayer4.Team) and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+                        local magnitude = (player.Character.HumanoidRootPart.Position - myRoot.Position).Magnitude
 
                         if magnitude < huge then
                             huge = magnitude
@@ -14190,35 +14200,37 @@ spawn(function()
 end)
 
 task.spawn(function()
-    while task.wait(Sec) do
+    while VantaCoreOwned() and task.wait() do
         pcall(function()
             if _G.AimCam then
                 local currentCamera = workspace.CurrentCamera
+                local myChar = localPlayer4.Character
+                local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+                if not myRoot then
+                    return
+                end
 
-                closestplayer = function()
-                    local huge = math.huge
-                    local v17 = nil
-                    local v18 = next
-                    local players, v19 = ply:GetPlayers()
+                local closest = nil
+                local bestDist = math.huge
 
-                    for k, v20 in v18, players, v19 do
-                        if v20 ~= localPlayer4 and v20.Character and v20.Character:FindFirstChild("Head") and _G.AimCam and v20.Character.Humanoid.Health > 0 then
-                            local magnitude = (v20.Character.Head.Position - localPlayer4.Character.Head.Position).Magnitude
-
-                            if magnitude < huge then
-                                huge = magnitude
-                                v17 = v20
+                for k, v20 in pairs(ply:GetPlayers()) do
+                    if v20 ~= localPlayer4 and (_G.NoAimTeam or v20.Team ~= localPlayer4.Team) then
+                        local char = v20.Character
+                        local head = char and char:FindFirstChild("Head")
+                        local hum = char and char:FindFirstChild("Humanoid")
+                        if head and hum and hum.Health > 0 then
+                            local magnitude = (head.Position - myRoot.Position).Magnitude
+                            if magnitude < bestDist then
+                                bestDist = magnitude
+                                closest = head
                             end
                         end
                     end
-
-                    return v17
                 end
 
-                repeat
-                    task.wait()
-                    currentCamera.CFrame = CFrame.new(currentCamera.CFrame.Position, closestplayer().Character.HumanoidRootPart.Position)
-                until _G.AimCam == false or dist < Mag
+                if closest then
+                    currentCamera.CFrame = CFrame.new(currentCamera.CFrame.Position, closest.Position)
+                end
             end
         end)
     end
@@ -14588,23 +14600,55 @@ end
 _G.updateFlySpeed = updateFlySpeed
 
 NoCooldown = function()
-    local dodge = game.Players.LocalPlayer.Character:WaitForChild("Dodge")
-    local v17 = next
-    local v18, v19 = getgc()
+    -- compatibility stub; the reachable-state driver loop is below
+end
 
-    for k, v20 in v17, v18, v19 do
-        if typeof(v20) == "function" and getfenv(v20).script == dodge then
-            local v21 = next
-            local v22, v23 = getupvalues(v20)
-
-            for k2, v24 in v21, v22, v23 do
-                if tostring(v24) == "0.4" then
-                    setupvalue(v20, k2, 0)
+task.spawn(function()
+    local function zeroCooldownAttributes(inst)
+        if not inst or not inst.GetAttributes then
+            return
+        end
+        for attr, value in pairs(inst:GetAttributes()) do
+            if type(value) == "number" then
+                local lower = string.lower(attr)
+                if (string.find(lower, "cooldown", 1, true) or string.find(lower, "lastdodge", 1, true) or string.find(lower, "lastuse", 1, true)) and value ~= 0 then
+                    pcall(function()
+                        inst:SetAttribute(attr, 0)
+                    end)
                 end
             end
         end
     end
-end
+
+    while VantaCoreOwned() do
+        task.wait(0.1)
+        if getgenv().DodgeNoCD then
+            pcall(function()
+                local char = plr.Character
+                if not char then
+                    return
+                end
+                zeroCooldownAttributes(plr)
+                zeroCooldownAttributes(char)
+                local dodge = char:FindFirstChild("Dodge")
+                if dodge then
+                    zeroCooldownAttributes(dodge)
+                end
+                local soru = char:FindFirstChild("Soru")
+                if soru then
+                    zeroCooldownAttributes(soru)
+                end
+                local energy = char:FindFirstChild("Energy")
+                if energy then
+                    local target = math.max(tonumber(Energy) or 0, tonumber(energy.MaxValue) or 0)
+                    if target > 0 and energy.Value ~= target then
+                        energy.Value = target
+                    end
+                end
+            end)
+        end
+    end
+end)
 
 spawn(function()
     while wait(0.2) do
@@ -14863,6 +14907,53 @@ flowerEsp = function()
                 end
             end
         end)
+    end
+end
+
+UpdateIslandMirageESP = function()
+    local worldOrigin = workspace:FindFirstChild("_WorldOrigin")
+    local locations = worldOrigin and worldOrigin:FindFirstChild("Locations")
+    if not locations then
+        return
+    end
+
+    for k, child in pairs(locations:GetChildren()) do
+        if child.Name == "Mirage Island" then
+            pcall(function()
+                if MirageIslandESP then
+                    local char = localPlayer4.Character
+                    local head = char and char:FindFirstChild("Head")
+                    local dist = head and round((head.Position - child.Position).Magnitude / 3) or 0
+                    local billboardGui = child:FindFirstChild("MirageEsp")
+                    if billboardGui then
+                        local label = billboardGui:FindFirstChild("TextLabel")
+                        if label then
+                            label.Text = "Mirage Island\n" .. dist .. " M"
+                        end
+                    else
+                        billboardGui = Instance.new("BillboardGui", child)
+                        billboardGui.Name = "MirageEsp"
+                        billboardGui.ExtentsOffset = Vector3.new(0, 1, 0)
+                        billboardGui.Size = UDim2.new(1, 200, 1, 40)
+                        billboardGui.Adornee = child
+                        billboardGui.AlwaysOnTop = true
+                        local textLabel = Instance.new("TextLabel", billboardGui)
+                        textLabel.Name = "TextLabel"
+                        textLabel.Font = "Code"
+                        textLabel.FontSize = "Size14"
+                        textLabel.TextWrapped = true
+                        textLabel.Size = UDim2.new(1, 0, 1, 0)
+                        textLabel.TextYAlignment = "Top"
+                        textLabel.BackgroundTransparency = 1
+                        textLabel.TextStrokeTransparency = 0.5
+                        textLabel.TextColor3 = Color3.fromRGB(180, 120, 255)
+                        textLabel.Text = "Mirage Island\n" .. dist .. " M"
+                    end
+                elseif child:FindFirstChild("MirageEsp") then
+                    child:FindFirstChild("MirageEsp"):Destroy()
+                end
+            end)
+        end
     end
 end
 
@@ -15194,6 +15285,7 @@ Core.LocationEsp = LocationEsp
 Core.DevEsp = DevEsp
 Core.flowerEsp = flowerEsp
 Core.EventIslandEsp = EventIslandEsp
+Core.UpdateIslandMirageESP = UpdateIslandMirageESP
 Core.gearEsp = gearEsp
 Core.AdvanFruitEsp = AdvanFruitEsp
 Core.HakiClorEsp = HakiClorEsp

@@ -5,7 +5,7 @@ do
     loadstring(game:HttpGet("https://raw.githubusercontent.com/scriptpastebin/Blox-Fruits/refs/heads/main/core.luau"))()
 
     v = loadstring(game:HttpGet("https://raw.githubusercontent.com/bloxfruitsnokey/Redz/refs/heads/main/Redz/ui.luau"))():MakeWindow({
-        Title = "Redz Hub : Blox Fruits",
+        Title = "Vanta : Blox Fruits",
         SubTitle = " ",
         SaveFolder = "oknaiget.json",
     })
@@ -47,7 +47,7 @@ do
         Name = "Discord Community",
         Description = "Copy link discord community",
         Callback = function()
-            setclipboard("https://discord.gg/SE3Fg6nfWD")
+            setclipboard("https://discord.gg/vez9CuaPGN")
 
             game:GetService("StarterGui"):SetCore("SendNotification", {
                 Title = "Discord Community",
@@ -473,7 +473,7 @@ do
     if World1 then
         tbl.Main:AddDropdown({
             Name = "Select Mob",
-            Default = Bandit,
+            Default = "Bandit",
             Options = {
                 "Bandit",
                 "Monkey",
@@ -509,7 +509,7 @@ do
     if World2 then
         tbl.Main:AddDropdown({
             Name = "Select Mob",
-            Default = Raider,
+            Default = "Raider",
             Options = {
                 "Raider",
                 "Mercenary",
@@ -963,14 +963,14 @@ do
         Name = "Choose Island",
         Description = "",
         Options = {"Cake", "Bone"},
-        Default = Bone,
+        Default = "Bone",
         Callback = function(arg)
             SelectIsland = arg
         end,
     })
 
     tbl.Main:AddSlider({
-        Title = "NPC Health % Switch to Weapon",
+        Name = "NPC Health % Switch to Weapon",
         Description = "Switches to mastery weapon moves when NPC HP drops below this percent",
         Min = 10,
         Max = 95,
@@ -2338,7 +2338,7 @@ do
     tbl.Prehistoric:AddSection("Dojo")
 
     tbl.Prehistoric:AddButton({
-        Title = "Teleport To Dragon Dojo",
+        Name = "Teleport To Dragon Dojo",
         Callback = function()
             game:GetService("ReplicatedStorage").Remotes.CommF_:InvokeServer("requestEntrance", Vector3.new(5661.5322265625, 1013.0907592773438, -334.9649963378906))
             _tp(CFrame.new(5814.42724609375, 1208.3267822265625, 884.5785522460938))
@@ -2650,7 +2650,7 @@ do
     tbl.Race:AddToggle({
         Name = "Esp Mirage Island",
         Description = "",
-        Value = false,
+        Default = false,
         Callback = function(arg)
             MirageIslandESP = arg
 
@@ -4392,8 +4392,8 @@ do
         Callback = function()
             _tp(CFrame.new(5814.42724609375, 1208.3267822265625, 884.5785522460938))
             local vector = Vector3.new(5814.42724609375, 1208.3267822265625, 884.5785522460938)
-            local character = player.Character
-            local result = character or player.CharacterAdded:Wait()
+            local character = plr.Character
+            local result = character or plr.CharacterAdded:Wait()
 
             repeat
                 wait()
@@ -4626,7 +4626,7 @@ do
 
             if _G.Rechat == true then
                 game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.Chat, false)
-            elseif _G.chat == false then
+            else
                 game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.Chat, true)
             end
         end,
@@ -4660,47 +4660,72 @@ local v3 = tbl.Misc:AddToggle({
     Callback = function(rtxMode)
         _G.RTXMode = rtxMode
         local lighting = game.Lighting
-        local colorCorrectionEffect = Instance.new("ColorCorrectionEffect", lighting)
-        local colorCorrectionEffect2 = Instance.new("ColorCorrectionEffect", lighting)
-        OldAmbient = lighting.Ambient
-        OldBrightness = lighting.Brightness
-        OldColorShift_Top = lighting.ColorShift_Top
-        OldBrightnessc = colorCorrectionEffect.Brightness
-        OldContrastc = colorCorrectionEffect.Contrast
-        OldTintColorc = colorCorrectionEffect.TintColor
-        OldTintColore = colorCorrectionEffect2.TintColor
+        _G.__VantaRTXGen = (_G.__VantaRTXGen or 0) + 1
+        local rtxGen = _G.__VantaRTXGen
+
+        local function cleanupRTX()
+            local effect = lighting:FindFirstChild("VantaRTXColor")
+            if effect then effect:Destroy() end
+            if _G.__VantaRTXOld then
+                local old = _G.__VantaRTXOld
+                pcall(function()
+                    lighting.Ambient = old.Ambient
+                    lighting.Brightness = old.Brightness
+                    lighting.ColorShift_Top = old.ColorShift_Top
+                    lighting.FogEnd = old.FogEnd
+                end)
+                _G.__VantaRTXOld = nil
+            end
+            if plr and plr.Character then
+                local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
+                local light = hrp and hrp:FindFirstChild("VantaRTXLight")
+                if light then light:Destroy() end
+            end
+        end
+
+        cleanupRTX()
         if not _G.RTXMode then
             return
         end
 
-        while _G.RTXMode do
-            wait()
-            lighting.Ambient = Color3.fromRGB(33, 33, 33)
-            lighting.Brightness = 0.3
-            colorCorrectionEffect.Brightness = 0.176
-            colorCorrectionEffect.Contrast = 0.39
-            colorCorrectionEffect.TintColor = Color3.fromRGB(217, 145, 57)
-            game.Lighting.FogEnd = 999
+        _G.__VantaRTXOld = {
+            Ambient = lighting.Ambient,
+            Brightness = lighting.Brightness,
+            ColorShift_Top = lighting.ColorShift_Top,
+            FogEnd = lighting.FogEnd,
+        }
 
-            if not plr.Character.HumanoidRootPart:FindFirstChild("PointLight") then
-                local pointLight = Instance.new("PointLight")
-                pointLight.Parent = plr.Character.HumanoidRootPart
-                pointLight.Range = 15
-                pointLight.Color = Color3.fromRGB(217, 145, 57)
-            end
+        local colorCorrectionEffect = Instance.new("ColorCorrectionEffect")
+        colorCorrectionEffect.Name = "VantaRTXColor"
+        colorCorrectionEffect.Brightness = 0.176
+        colorCorrectionEffect.Contrast = 0.39
+        colorCorrectionEffect.TintColor = Color3.fromRGB(217, 145, 57)
+        colorCorrectionEffect.Parent = lighting
 
-            if not _G.RTXMode then
-                lighting.Ambient = OldAmbient
-                lighting.Brightness = OldBrightness
-                lighting.ColorShift_Top = OldColorShift_Top
-                colorCorrectionEffect.Contrast = OldContrastc
-                colorCorrectionEffect.Brightness = OldBrightnessc
-                colorCorrectionEffect.TintColor = OldTintColorc
-                colorCorrectionEffect2.TintColor = OldTintColore
-                game.Lighting.FogEnd = 2500
-                plr.Character.HumanoidRootPart:FindFirstChild("PointLight"):Destroy()
+        lighting.Ambient = Color3.fromRGB(33, 33, 33)
+        lighting.Brightness = 0.3
+        lighting.FogEnd = 999
+
+        task.spawn(function()
+            while _G.RTXMode and _G.__VantaRTXGen == rtxGen do
+                pcall(function()
+                    if plr and plr.Character then
+                        local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
+                        if hrp and not hrp:FindFirstChild("VantaRTXLight") then
+                            local pointLight = Instance.new("PointLight")
+                            pointLight.Name = "VantaRTXLight"
+                            pointLight.Range = 15
+                            pointLight.Color = Color3.fromRGB(217, 145, 57)
+                            pointLight.Parent = hrp
+                        end
+                    end
+                end)
+                task.wait(0.5)
             end
-        end
+            if _G.__VantaRTXGen == rtxGen then
+                cleanupRTX()
+            end
+        end)
     end,
 })
 
@@ -4877,7 +4902,7 @@ local v7 = tbl.Misc:AddDropdown({
     Name = "Select Time",
     Description = "",
     Options = {"Day", "Night"},
-    Default = Day,
+    Default = "Day",
     Callback = function(selectDN)
         _G.SelectDN = selectDN
     end,
@@ -4925,8 +4950,8 @@ local v10 = tbl.Misc:AddToggle({
 iceWalk = v10
 
 v:Notify({
-    Title = "Redz Hub",
-    Content = "Redz Hub comeback",
+    Title = "Vanta",
+    Content = "Vanta Hub loaded",
     Image = "rbxassetid://132684424743910",
     Duration = 5,
 })
