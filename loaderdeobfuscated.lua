@@ -2586,6 +2586,15 @@ do
     })
 
     tbl.Prehistoric:AddToggle({
+        Name = "Auto Craft Prehistoric Items",
+        Description = "Cycles Dragonheart, Dragonstorm, Dino Hood and T-Rex Skull crafts",
+        Default = false,
+        Callback = function(autoCraftPrehis)
+            getgenv().VantaAutoCraftPrehis = autoCraftPrehis
+        end,
+    })
+
+    tbl.Prehistoric:AddToggle({
         Name = "Auto Find Prehistoric Island",
         Description = "",
         Default = false,
@@ -4570,6 +4579,15 @@ do
         end,
     })
 
+    tbl.Shop:AddToggle({
+        Name = "Auto Buy Haki Abilities",
+        Description = "Retries buying Buso, Geppo, Soru and Ken",
+        Default = false,
+        Callback = function(enabled)
+            getgenv().VantaAutoBuyHakiEnabled = enabled
+        end,
+    })
+
     tbl.Misc:AddSection("Server")
 
     tbl.Misc:AddButton({
@@ -5252,6 +5270,35 @@ task.spawn(function()
                         getgenv().VantaAutoBuyWeaponEnabled = false
                     end
                 end
+            end
+            if getgenv().VantaAutoBuyHakiEnabled then
+                local allOwned = true
+                local hakiCalls = {
+                    {"BuyHaki", "Buso"},
+                    {"BuyHaki", "Geppo"},
+                    {"BuyHaki", "Soru"},
+                    {"KenTalk", "Buy"},
+                }
+                for _, call in ipairs(hakiCalls) do
+                    local response = comm:InvokeServer(call[1], call[2])
+                    if type(response) == "string" then
+                        local lower = string.lower(response)
+                        if not (string.find(lower, "already") or string.find(lower, "own")) then
+                            allOwned = false
+                        end
+                    else
+                        allOwned = false
+                    end
+                end
+                if allOwned then
+                    getgenv().VantaAutoBuyHakiEnabled = false
+                end
+            end
+            if getgenv().VantaAutoCraftPrehis then
+                local recipes = {"Dragonheart", "Dragonstorm", "DinoHood", "TRexSkull"}
+                local idx = (getgenv().VantaAutoCraftIndex or 0) % #recipes + 1
+                getgenv().VantaAutoCraftIndex = idx
+                comm:InvokeServer(unpack({"CraftItem", "Craft", recipes[idx]}))
             end
         end)
     end
