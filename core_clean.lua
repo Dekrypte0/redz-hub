@@ -13617,9 +13617,19 @@ tbl16.Execute = function()
         -- returns promptly again, and the sealed RegisterHit carrying the
         -- bxor'd token deals real damage (verified live). Plain RegisterHit
         -- deals zero, so only the sealed path is sent.
+        local seedT0 = os.clock()
         local ok, response = pcall(function()
             return v14.Net.seed:InvokeServer()
         end)
+        local hitStats = getgenv().VantaHitStats
+        if hitStats then
+            hitStats.seedCount = hitStats.seedCount + 1
+            local seedDt = (os.clock() - seedT0) * 1000
+            hitStats.seedMs = hitStats.seedMs + seedDt
+            if seedDt > hitStats.maxSeedMs then
+                hitStats.maxSeedMs = seedDt
+            end
+        end
         if not ok or response == nil then
             return
         end
@@ -13647,22 +13657,53 @@ DisableCameraShake = function()
 end
 
 StartMainLoops = function()
-    local lastHit16 = 0
-    local seedBusy = false
-    RunService2.Heartbeat:Connect(function()
-        -- Vanta: one seed-sealed RegisterHit in flight at a time, ~10/s.
-        -- If seed ever stalls the busy guard stops coroutine pile-up.
-        if seedBusy or not VantaCoreOwned() then
-            return
+    -- Vanta: pipelined seed-token fast attack. Every hit still calls
+    -- Net.seed:InvokeServer() first (original Redz protocol), but a small
+    -- bounded set of workers may be in flight so the hit rate is not capped
+    -- by a single round trip. Rate comes from getgenv().FastAttackRate.
+    local inFlight = 0
+    local nextSlot = os.clock()
+    local lastSlot = 0
+    local hitStats = {
+        fires = 0,
+        seedCount = 0,
+        seedMs = 0,
+        maxSeedMs = 0,
+        lastGapMs = 0,
+        started = os.clock(),
+    }
+    getgenv().VantaHitStats = hitStats
+    task.spawn(function()
+        while task.wait() do
+            if not VantaCoreOwned() then
+                break
+            end
+            local rate = tonumber(getgenv().FastAttackRate) or 15
+            if rate < 1 then
+                rate = 1
+            elseif rate > 40 then
+                rate = 40
+            end
+            local interval = 1 / rate
+            local maxWorkers = math.clamp(math.ceil(rate * 0.12), 1, 4)
+            local now = os.clock()
+            if nextSlot < now - interval then
+                nextSlot = now
+            end
+            if inFlight < maxWorkers and now >= nextSlot then
+                if lastSlot > 0 then
+                    hitStats.lastGapMs = (now - lastSlot) * 1000
+                end
+                lastSlot = now
+                nextSlot = nextSlot + interval
+                hitStats.fires = hitStats.fires + 1
+                inFlight = inFlight + 1
+                task.spawn(function()
+                    pcall(tbl16.Execute)
+                    inFlight = inFlight - 1
+                end)
+            end
         end
-        local now = os.clock()
-        if now - lastHit16 < 0.1 then
-            return
-        end
-        lastHit16 = now
-        seedBusy = true
-        pcall(tbl16.Execute)
-        seedBusy = false
     end)
 end
 

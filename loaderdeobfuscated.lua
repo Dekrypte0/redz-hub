@@ -1101,6 +1101,18 @@ do
         end,
     })
 
+    tbl.Settings:AddSlider({
+        Name = "Fast Attack Speed",
+        Description = "Melee / sword seed-hit rate in hits per second",
+        Min = 5,
+        Max = 30,
+        Default = 15,
+        Increment = 1,
+        Callback = function(hitsPerSecond)
+            getgenv().FastAttackRate = hitsPerSecond
+        end,
+    })
+
     tbl.Settings:AddToggle({
         Name = "Auto Hop Server with time",
         Default = false,
