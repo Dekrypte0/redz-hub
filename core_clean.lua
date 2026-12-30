@@ -639,6 +639,7 @@ BringEnemy = function(arg)
         end
 
         local position = v6.HumanoidRootPart.Position
+        local bringRadius = getgenv().BringMobsRadius or 3000
 
         for i, child in ipairs(workspace.Enemies:GetChildren()) do
             if child ~= v6 then
@@ -647,7 +648,7 @@ BringEnemy = function(arg)
                 if v7 and child.Name == v6.Name then
                     local magnitude = (v8.Position - position).Magnitude
 
-                    if magnitude <= 3000 then
+                    if magnitude <= bringRadius then
                         if not v8:FindFirstChild("BodyVelocity") then
                             local bodyVelocity = Instance.new("BodyVelocity")
                             bodyVelocity.Name = "BodyVelocity"
@@ -3452,8 +3453,13 @@ task.spawn(function()
                     end
                 elseif n4 == 4 then
                     v11 = v12
+                    local farmHrp = v13:FindFirstChild("HumanoidRootPart")
+                    local myHrp = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+                    local farmRange = getgenv().FarmDistance or 5000
 
-                    if (v13:FindFirstChild("Humanoid") or v13:FindFirstChild("HumanoidRootPart")) and v13.Humanoid.Health > 0 then
+                    if farmHrp and myHrp and (farmHrp.Position - myHrp.Position).Magnitude > farmRange then
+                        n4 = 3
+                    elseif (v13:FindFirstChild("Humanoid") or v13:FindFirstChild("HumanoidRootPart")) and v13.Humanoid.Health > 0 then
                         n4 = 5
                     else
                         n4 = 3
@@ -13661,6 +13667,108 @@ StartMainLoops = function()
 end
 
 StartMainLoops()
+
+-- Vanta: Quantum Onyx parity helpers (Auto Use Skills, gun fast attack, walk speed).
+task.spawn(function()
+    while task.wait(0.35) do
+        if not VantaCoreOwned() then
+            break
+        end
+        if _G.AutoUseSkills then
+            pcall(function()
+                local character3 = plr.Character
+                local humanoidRootPart2 = character3 and character3:FindFirstChild("HumanoidRootPart")
+                if not humanoidRootPart2 then
+                    return
+                end
+                local enemyFound = false
+                for _, child in ipairs(workspace.Enemies:GetChildren()) do
+                    local ehrp = child:FindFirstChild("HumanoidRootPart")
+                    local hum = child:FindFirstChildOfClass("Humanoid")
+                    if ehrp and hum and hum.Health > 0 and (ehrp.Position - humanoidRootPart2.Position).Magnitude <= 60 then
+                        enemyFound = true
+                        break
+                    end
+                end
+                if not enemyFound then
+                    return
+                end
+                local tool = character3:FindFirstChildOfClass("Tool")
+                if not tool or tool.ToolTip ~= "Blox Fruit" then
+                    return
+                end
+                for _, key in ipairs({"Z", "X", "C"}) do
+                    if not _G.AutoUseSkills then
+                        break
+                    end
+                    pcall(Useskills, "Blox Fruit", key)
+                end
+            end)
+        end
+    end
+end)
+
+task.spawn(function()
+    while task.wait(0.18) do
+        if not VantaCoreOwned() then
+            break
+        end
+        if _G.FastAttackGun and _G.Seriality ~= false then
+            pcall(function()
+                local character3 = plr.Character
+                local humanoidRootPart2 = character3 and character3:FindFirstChild("HumanoidRootPart")
+                if not humanoidRootPart2 then
+                    return
+                end
+                local tool = character3:FindFirstChildOfClass("Tool")
+                if not tool or tool.ToolTip ~= "Gun" then
+                    return
+                end
+                local target = nil
+                for _, child in ipairs(workspace.Enemies:GetChildren()) do
+                    local ehrp = child:FindFirstChild("HumanoidRootPart")
+                    local hum = child:FindFirstChildOfClass("Humanoid")
+                    if ehrp and hum and hum.Health > 0 and (ehrp.Position - humanoidRootPart2.Position).Magnitude <= 60 then
+                        target = child
+                        break
+                    end
+                end
+                if not target then
+                    return
+                end
+                MousePos = target.HumanoidRootPart.Position
+                local modules = replicated:FindFirstChild("Modules")
+                local net = modules and modules:FindFirstChild("Net")
+                local reShootGunEvent = net and net:FindFirstChild("RE/ShootGunEvent")
+                if reShootGunEvent then
+                    reShootGunEvent:FireServer(MousePos, {target.HumanoidRootPart})
+                end
+                local vim = game:GetService("VirtualInputManager")
+                vim:SendMouseButtonEvent(0, 0, 0, true, game, 1)
+                task.wait(0.04)
+                vim:SendMouseButtonEvent(0, 0, 0, false, game, 1)
+            end)
+        end
+    end
+end)
+
+task.spawn(function()
+    while task.wait(0.4) do
+        if not VantaCoreOwned() then
+            break
+        end
+        local walkSpeed = getgenv().VantaWalkSpeed
+        if walkSpeed and walkSpeed ~= 16 then
+            pcall(function()
+                local character3 = plr.Character
+                local humanoid = character3 and character3:FindFirstChildOfClass("Humanoid")
+                if humanoid and humanoid.Health > 0 and humanoid.WalkSpeed ~= walkSpeed then
+                    humanoid.WalkSpeed = walkSpeed
+                end
+            end)
+        end
+    end
+end)
 
 task.spawn(function()
     while task.wait(Sec) do

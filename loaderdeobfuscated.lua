@@ -306,6 +306,18 @@ do
 
     ClosetMons = v14
 
+    tbl.Main:AddSlider({
+        Name = "Farm Distance",
+        Description = "Max range to pick a mob for Auto Farm Nearest",
+        Min = 100,
+        Max = 5000,
+        Default = 5000,
+        Increment = 100,
+        Callback = function(farmDistance)
+            getgenv().FarmDistance = farmDistance
+        end,
+    })
+
     local v15 = tbl.Main:AddToggle({
         Name = "Auto Factory Raid",
         Description = "",
@@ -1045,6 +1057,49 @@ do
     })
 
     Bringmob = v45
+
+    tbl.Settings:AddSlider({
+        Name = "Bring Mobs Radius",
+        Description = "Pull range used by Bring Mobs",
+        Min = 100,
+        Max = 5000,
+        Default = 3000,
+        Increment = 100,
+        Callback = function(radius)
+            getgenv().BringMobsRadius = radius
+        end,
+    })
+
+    tbl.Settings:AddSlider({
+        Name = "Tween Speed",
+        Description = "Teleport / farm flight speed in studs per second",
+        Min = 100,
+        Max = 2000,
+        Default = 500,
+        Increment = 50,
+        Callback = function(speed)
+            getgenv().TweenSpeedNear = speed
+            getgenv().TweenSpeedFar = speed
+        end,
+    })
+
+    tbl.Settings:AddToggle({
+        Name = "Auto Use Skills",
+        Description = "Presses Z / X / C on the equipped fruit when mobs are close",
+        Default = false,
+        Callback = function(autoUseSkills)
+            _G.AutoUseSkills = autoUseSkills
+        end,
+    })
+
+    tbl.Settings:AddToggle({
+        Name = "Fast Attack (Gun)",
+        Description = "Auto fires the equipped gun at nearby mobs",
+        Default = false,
+        Callback = function(fastAttackGun)
+            _G.FastAttackGun = fastAttackGun
+        end,
+    })
 
     tbl.Settings:AddToggle({
         Name = "Auto Hop Server with time",
@@ -2351,7 +2406,7 @@ do
 
     local v116 = tbl.Prehistoric:AddToggle({
         Name = "Auto Dojo Trainer",
-        Description = "",
+        Description = "Purple & White Belt (and other Dojo belts)",
         Default = false,
         Callback = function(dojoo)
             _G.Dojoo = dojoo
@@ -3304,8 +3359,12 @@ do
         end
     end)
 
-    pcall(function()
-        v150:SetDesc(getFruitStock())
+    -- Vanta: never call InvokeServer remotely-bound helpers synchronously
+    -- during UI build; GetFruits can stall the whole remaining menu.
+    task.spawn(function()
+        pcall(function()
+            v150:SetDesc(getFruitStock())
+        end)
     end)
 
     local v151 = tbl.Raids:AddToggle({
@@ -3811,6 +3870,23 @@ do
         end,
     })
 
+    tbl.Combat:AddSlider({
+        Name = "Walk Speed",
+        Description = "Character walk speed (16 = game default)",
+        Min = 16,
+        Max = 400,
+        Default = 16,
+        Increment = 2,
+        Callback = function(walkSpeed)
+            getgenv().VantaWalkSpeed = walkSpeed
+            local character = plr and plr.Character
+            local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+            if humanoid then
+                humanoid.WalkSpeed = walkSpeed
+            end
+        end,
+    })
+
     tbl.Combat:AddToggle({
         Name = "Dash No Cooldown",
         Default = false,
@@ -3983,6 +4059,25 @@ do
     })
 
     GoIsland = v166
+    tbl.Travel:AddSection("Special")
+
+    tbl.Travel:AddButton({
+        Name = "Teleport To Submerged Island",
+        Description = "Third Sea only",
+        Callback = function()
+            task.spawn(function()
+                pcall(function()
+                    local worker = replicated.Modules.Net["RF/SubmarineWorkerSpeak"]
+                    _tp(CFrame.new(-16269.7041, 25.2288494, 1373.65955))
+                    task.wait(1.2)
+                    worker:InvokeServer("AskKilledTikiBoss")
+                    task.wait(0.5)
+                    worker:InvokeServer("TravelToSubmergedIsland")
+                end)
+            end)
+        end,
+    })
+
     tbl.Travel:AddSection("Portal")
 
     if World1 then
@@ -4407,6 +4502,74 @@ do
         end,
     })
 
+    tbl.Shop:AddSection("Auto Buy")
+    local autoBuyStyles = {
+        "Black Leg",
+        "Electro",
+        "Fishman Karate",
+        "DragonClaw",
+        "Superhuman",
+        "Death Step",
+        "Sharkman Karate",
+        "ElectricClaw",
+        "DragonTalon",
+        "Godhuman",
+        "SanguineArt",
+    }
+    local autoBuyWeapons = {
+        "Cutlass",
+        "Katana",
+        "Iron Mace",
+        "Duel Katana",
+        "Triple Katana",
+        "Pipe",
+        "Dual-Headed Blade",
+        "Bisento",
+        "Soul Cane",
+        "Slingshot",
+        "Musket",
+        "Dual Flintlock",
+        "Flintlock",
+        "Refined Flintlock",
+        "Cannon",
+    }
+
+    tbl.Shop:AddDropdown({
+        Name = "Select Style To Buy",
+        Description = "Fighting style for Auto Buy",
+        Options = autoBuyStyles,
+        Callback = function(style)
+            getgenv().VantaAutoBuyStyle = style
+        end,
+    })
+
+    tbl.Shop:AddDropdown({
+        Name = "Select Weapon To Buy",
+        Description = "Weapon for Auto Buy",
+        Options = autoBuyWeapons,
+        Callback = function(weapon)
+            getgenv().VantaAutoBuyWeapon = weapon
+        end,
+    })
+
+    tbl.Shop:AddToggle({
+        Name = "Auto Buy Fighting Style",
+        Description = "Retries buying the selected style",
+        Default = false,
+        Callback = function(enabled)
+            getgenv().VantaAutoBuyStyleEnabled = enabled
+        end,
+    })
+
+    tbl.Shop:AddToggle({
+        Name = "Auto Buy Selected Weapon",
+        Description = "Retries buying the selected weapon",
+        Default = false,
+        Callback = function(enabled)
+            getgenv().VantaAutoBuyWeaponEnabled = enabled
+        end,
+    })
+
     tbl.Misc:AddSection("Server")
 
     tbl.Misc:AddButton({
@@ -4572,6 +4735,36 @@ do
 
             if tonumber(valueString:match("(%d+)")) >= 100 then
                 TeleportService:TeleportToPlaceInstance(placeId, v171.id)
+            end
+        end,
+    })
+
+    tbl.Misc:AddButton({
+        Name = "Find Full Moon Server",
+        Description = "Uses Server Finder event reports",
+        Callback = function()
+            if Core and Core.JoinEventServer then
+                Core.JoinEventServer("fullmoon")
+            end
+        end,
+    })
+
+    tbl.Misc:AddButton({
+        Name = "Find Mirage Island Server",
+        Description = "Uses Server Finder event reports",
+        Callback = function()
+            if Core and Core.JoinEventServer then
+                Core.JoinEventServer("mirage")
+            end
+        end,
+    })
+
+    tbl.Misc:AddButton({
+        Name = "Find Prehistoric Island Server",
+        Description = "Uses Server Finder event reports",
+        Callback = function()
+            if Core and Core.JoinEventServer then
+                Core.JoinEventServer("prehistoric")
             end
         end,
     })
@@ -4952,6 +5145,144 @@ local v10 = tbl.Misc:AddToggle({
 })
 
 iceWalk = v10
+
+tbl.Misc:AddSection("Webhook Notifications")
+
+VantaSendWebhook = function(title, text)
+    local url = getgenv().VantaWebhookURL
+    if not url or url == "" then
+        return false
+    end
+    local httpService = game:GetService("HttpService")
+    local okCall = pcall(function()
+        request({
+            Url = url,
+            Method = "POST",
+            Headers = { ["Content-Type"] = "application/json" },
+            Body = httpService:JSONEncode({
+                username = "Vanta",
+                embeds = {{
+                    title = tostring(title),
+                    description = tostring(text),
+                    color = 9123574,
+                    footer = { text = "Vanta Hub" },
+                }},
+            }),
+        })
+    end)
+    return okCall
+end
+
+tbl.Misc:AddTextBox({
+    Name = "Webhook URL",
+    Placeholder = "https://discord.com/api/webhooks/...",
+    ClearOnFocus = false,
+    Callback = function(url)
+        getgenv().VantaWebhookURL = url
+    end,
+})
+
+tbl.Misc:AddToggle({
+    Name = "Webhook Level Up",
+    Description = "Send a webhook when you level up",
+    Default = false,
+    Callback = function(enabled)
+        getgenv().VantaWebhookLevel = enabled
+    end,
+})
+
+tbl.Misc:AddToggle({
+    Name = "Webhook Mirage Island",
+    Description = "Send a webhook when Mirage Island spawns here",
+    Default = false,
+    Callback = function(enabled)
+        getgenv().VantaWebhookMirage = enabled
+    end,
+})
+
+tbl.Misc:AddButton({
+    Name = "Send Test Webhook",
+    Callback = function()
+        VantaSendWebhook("Vanta Hub", "Webhook test successful.")
+    end,
+})
+
+task.spawn(function()
+    while task.wait(6) do
+        pcall(function()
+            local comm = replicated.Remotes.CommF_
+            if getgenv().VantaAutoBuyStyleEnabled and getgenv().VantaAutoBuyStyle then
+                local style = getgenv().VantaAutoBuyStyle
+                local response
+                if style == "Black Leg" then
+                    response = comm:InvokeServer("BuyBlackLeg")
+                elseif style == "Electro" then
+                    response = comm:InvokeServer("BuyElectro")
+                elseif style == "Fishman Karate" then
+                    response = comm:InvokeServer("BuyFishmanKarate")
+                elseif style == "DragonClaw" then
+                    response = comm:InvokeServer("BlackbeardReward", "DragonClaw", "2")
+                elseif style == "Superhuman" then
+                    response = comm:InvokeServer("BuySuperhuman")
+                elseif style == "Death Step" then
+                    response = comm:InvokeServer("BuyDeathStep")
+                elseif style == "Sharkman Karate" then
+                    response = comm:InvokeServer("BuySharkmanKarate")
+                elseif style == "ElectricClaw" then
+                    response = comm:InvokeServer("BuyElectricClaw")
+                elseif style == "DragonTalon" then
+                    response = comm:InvokeServer("BuyDragonTalon")
+                elseif style == "Godhuman" then
+                    response = comm:InvokeServer("BuyGodhuman")
+                elseif style == "SanguineArt" then
+                    response = comm:InvokeServer("BuySanguineArt")
+                end
+                if type(response) == "string" then
+                    local lower = string.lower(response)
+                    if string.find(lower, "already") or string.find(lower, "own") then
+                        getgenv().VantaAutoBuyStyleEnabled = false
+                    end
+                end
+            end
+            if getgenv().VantaAutoBuyWeaponEnabled and getgenv().VantaAutoBuyWeapon then
+                local response = comm:InvokeServer("BuyItem", getgenv().VantaAutoBuyWeapon)
+                if type(response) == "string" then
+                    local lower = string.lower(response)
+                    if string.find(lower, "already") or string.find(lower, "own") then
+                        getgenv().VantaAutoBuyWeaponEnabled = false
+                    end
+                end
+            end
+        end)
+    end
+end)
+
+task.spawn(function()
+    local lastLevel = nil
+    local lastMirage = false
+    while task.wait(3) do
+        pcall(function()
+            if getgenv().VantaWebhookLevel and plr and plr:FindFirstChild("Data") and plr.Data:FindFirstChild("Level") then
+                local level = plr.Data.Level.Value
+                if lastLevel and level > lastLevel then
+                    VantaSendWebhook("Vanta - Level Up", "Reached level " .. tostring(level) .. "!")
+                end
+                lastLevel = level
+            else
+                lastLevel = nil
+            end
+            if getgenv().VantaWebhookMirage then
+                local active = workspace.Map:FindFirstChild("MysticIsland") ~= nil or workspace._WorldOrigin.Locations:FindFirstChild("Mirage Island") ~= nil
+                if active and not lastMirage then
+                    VantaSendWebhook("Vanta - Mirage Island", "Mirage Island spawned on this server.")
+                end
+                lastMirage = active
+            else
+                lastMirage = false
+            end
+        end)
+    end
+end)
 
 v:Notify({
     Title = "Vanta",
