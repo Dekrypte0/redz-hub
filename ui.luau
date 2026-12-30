@@ -174,22 +174,34 @@ local function loadIconMap()
     for k, v in pairs(BuiltinIcons) do
         IconMap[k] = v
     end
-    pcall(function()
-        local src = game:HttpGet("https://raw.githubusercontent.com/Dekrypte0/redz-hub/refs/heads/main/Utils/Icons.lua")
-        if type(src) == "string" and #src > 0 then
-            local chunk = loadstring(src)
-            if type(chunk) == "function" then
-                local ok, tbl = pcall(chunk)
-                if ok and type(tbl) == "table" then
-                    for k, v in pairs(tbl) do
-                        if type(v) == "number" then
-                            IconMap[k] = v
+    local nonce = tostring(os.clock()) .. "_" .. tostring(math.random(100000, 999999))
+    local urls = {
+        "https://raw.githubusercontent.com/Dekrypte0/redz-hub/refs/heads/main/Icons.lua?v=" .. nonce,
+        "https://raw.githubusercontent.com/Dekrypte0/redz-hub/refs/heads/main/Utils/Icons.lua?v=" .. nonce,
+    }
+    for _, url in ipairs(urls) do
+        local loaded = false
+        pcall(function()
+            local src = game:HttpGet(url)
+            if type(src) == "string" and #src > 0 then
+                local chunk = loadstring(src)
+                if type(chunk) == "function" then
+                    local ok, tbl = pcall(chunk)
+                    if ok and type(tbl) == "table" then
+                        for k, v in pairs(tbl) do
+                            if type(v) == "number" then
+                                IconMap[k] = v
+                            end
                         end
+                        loaded = true
                     end
                 end
             end
+        end)
+        if loaded then
+            break
         end
-    end)
+    end
     return IconMap
 end
 

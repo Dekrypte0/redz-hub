@@ -2,9 +2,13 @@
 local v, tbl
 
 do
-    loadstring(game:HttpGet("https://raw.githubusercontent.com/scriptpastebin/Blox-Fruits/refs/heads/main/core.luau"))()
+    -- Vanta's game:HttpGet caches by exact URL, so a reload would reuse the
+    -- previous boot's bytes. Fetch the hosted files with a per-boot nonce.
+    local __vanta_nonce = tostring((getgenv and getgenv().VANTA_BOOT_NONCE) or os.clock()) .. "_" .. tostring(math.random(100000, 999999))
+    local __vanta_host = "https://raw.githubusercontent.com/Dekrypte0/redz-hub/refs/heads/main/"
+    loadstring(game:HttpGet(__vanta_host .. "core_clean.lua?v=" .. __vanta_nonce))()
 
-    v = loadstring(game:HttpGet("https://raw.githubusercontent.com/bloxfruitsnokey/Redz/refs/heads/main/Redz/ui.luau"))():MakeWindow({
+    v = loadstring(game:HttpGet(__vanta_host .. "ui.luau?v=" .. __vanta_nonce))():MakeWindow({
         Title = "Vanta : Blox Fruits",
         SubTitle = " ",
         SaveFolder = "oknaiget.json",

@@ -242,6 +242,9 @@ local function get_shared_env()
 end
 
 local boot_nonce = tostring(os.clock()) .. "_" .. tostring(math.random(100000, 999999))
+-- Publish before any module fetch: loaderdeobfuscated.lua appends this nonce
+-- to its core/ui URLs so Vanta's game:HttpGet cache cannot serve stale bytes.
+getgenv().VANTA_BOOT_NONCE = boot_nonce
 local cache = setmetatable({}, { __mode = "v" })
 
 -- Our own loadstring: accepts raw Luau source or a URL, fetches from the
