@@ -362,7 +362,7 @@ Attack.Kill = function(arg, arg2)
 
         local position = arg:GetAttribute("Locked").Position
         PosMon = position
-        BringEnemy(arg)
+        BringEnemy()
         EquipWeapon(_G.SelectWeapon)
         local tool = game.Players.LocalPlayer.Character:FindFirstChildOfClass("Tool")
         local toolTip = tool and tool:FindFirstChild("ToolTip") and tool.ToolTip or ""
@@ -399,7 +399,7 @@ Attack.Kill2 = function(arg, arg2)
 
         local position = arg:GetAttribute("Locked").Position
         PosMon = position
-        BringEnemy(arg)
+        BringEnemy()
         EquipWeapon(_G.SelectWeapon)
         local tool = game.Players.LocalPlayer.Character:FindFirstChildOfClass("Tool")
         local toolTip = tool and tool:FindFirstChild("ToolTip") and tool.ToolTip or ""
@@ -433,7 +433,7 @@ Attack.KillSea = function(arg, arg2)
 
         local position = arg:GetAttribute("Locked").Position
         PosMon = position
-        BringEnemy(arg)
+        BringEnemy()
         EquipWeapon(_G.SelectWeapon)
         local tool = game.Players.LocalPlayer.Character:FindFirstChildOfClass("Tool")
         local toolTip = tool and tool:FindFirstChild("ToolTip") and tool.ToolTip or ""
@@ -457,7 +457,7 @@ Attack.Sword = function(arg, arg2)
 
         local position = arg:GetAttribute("Locked").Position
         PosMon = position
-        BringEnemy(arg)
+        BringEnemy()
         weaponSc("Sword")
         _tp(arg.HumanoidRootPart.CFrame * CFrame.new(0, 30, 0))
 
@@ -484,7 +484,7 @@ Attack.Mas = function(arg, arg2)
 
         local position = arg:GetAttribute("Locked").Position
         PosMon = position
-        BringEnemy(arg)
+        BringEnemy()
 
         if arg.Humanoid.Health <= HealthM then
             weaponSc("Blox Fruit")
@@ -520,7 +520,7 @@ Attack.Masgun = function(arg, arg2)
 
         local position = arg:GetAttribute("Locked").Position
         PosMon = position
-        BringEnemy(arg)
+        BringEnemy()
 
         if arg.Humanoid.Health <= HealthM then
             weaponSc("Gun")
@@ -571,56 +571,119 @@ statsSetings = function(arg, arg2)
 end
 
 -- ============================================================================
--- Vanta: Bring Mobs (non-blocking pull).
--- fdd3955 briefly ran a freeze + ownership tour inside Attack.Kill; that
--- blocked the farm loop for up to 16 s per call and froze/hijacked mobs, which
--- is what broke Auto Farm. This version is a pure one-shot nudge: no waits, no
--- freezing, no BodyVelocity, no player movement, no state changes to mobs.
--- While Bring Mobs is ON, every attack CFrames the other live same-name mobs
--- inside Bring Mobs Radius onto small slots beside the current target so the
--- fast-attack hit list can reach them. Mobs this client does not own simply
--- keep their server-side position; nothing is ever left frozen or modified.
+-- Vanta: original upstream Bring Mobs implementation restored from 80a1a64.
+-- Intentionally the old behaviour: it only moves mobs this client owns (which
+-- in practice rarely fires) and does nothing while the toggle is off.
 -- ============================================================================
-VantaBringStats = { calls = 0, seen = 0, moved = 0, lastAt = 0 }
-
 BringEnemy = function(arg)
-    if not VantaCoreOwned() then
+    local v6 = arg
+    if not _B then
         return
     end
-    -- Vanta: strictly opt-in. Both the UI callback flag and the env flag have
-    -- to be true; Bring Mobs is off by default and does nothing while off.
-    if not (getgenv().VantaBringMobs and _B) then
-        return
-    end
-    local target = arg
-    local targetRoot = target and target:FindFirstChild("HumanoidRootPart")
-    if not targetRoot then
-        return
-    end
-    local bs = VantaBringStats
-    bs.calls = bs.calls + 1
-    bs.lastAt = os.clock()
-    local radius = tonumber(getgenv().BringMobsRadius) or 3000
-    if radius < 50 then
-        radius = 50
-    end
-    local anchorPos = targetRoot.Position
-    local i = 0
-    for _, child in ipairs(workspace.Enemies:GetChildren()) do
-        if child ~= target and child.Name == target.Name then
-            local hum = child:FindFirstChildOfClass("Humanoid")
-            local root = child:FindFirstChild("HumanoidRootPart")
-            if hum and root and hum.Health > 0 and (root.Position - anchorPos).Magnitude <= radius then
-                i = i + 1
-                bs.seen = bs.seen + 1
-                local slot = anchorPos + Vector3.new(i * 4, 0, (i % 2 == 1) and 3 or 0)
-                if (root.Position - slot).Magnitude > 6 then
-                    root.CFrame = CFrame.new(slot)
-                    bs.moved = bs.moved + 1
+
+    if not v6 then
+        local character3 = plr.Character
+        local humanoidRootPart2 = character3 and plr.Character:FindFirstChild("HumanoidRootPart")
+        if not humanoidRootPart2 then
+            return
+        end
+        local huge = math.huge
+
+        for i, child in ipairs(workspace.Enemies:GetChildren()) do
+            local humanoid = child:FindFirstChildOfClass("Humanoid")
+            local humanoidRootPart3 = child:FindFirstChild("HumanoidRootPart")
+
+            if humanoid and humanoidRootPart3 and humanoid.Health > 0 then
+                local magnitude = (humanoidRootPart3.Position - humanoidRootPart2.Position).Magnitude
+
+                if magnitude < huge then
+                    huge = magnitude
+                    v6 = child
                 end
             end
         end
+
+        if not v6 then
+            return
+        end
     end
+
+    local flag4 = false
+
+    Mobs = function(arg2)
+        local humanoid = arg2:FindFirstChildOfClass("Humanoid")
+        local humanoidRootPart2 = arg2:FindFirstChild("HumanoidRootPart")
+        local flag5 = humanoid and humanoidRootPart2 and humanoid.Health > 0
+        return flag5, humanoidRootPart2, humanoid
+    end
+
+    Network = function(arg2)
+        if isnetworkowner then
+            return isnetworkowner(arg2)
+        end
+        local flag5 = arg2.ReceiveAge == 0
+
+        if flag5 then
+            if arg2.Anchored then
+                flag5 = false
+            else
+                flag5 = true
+            end
+        end
+
+        if flag5 then
+            flag5 = arg2.Velocity.Magnitude > 0
+        end
+
+        return flag5
+    end
+
+    pcall(function()
+        if sethiddenproperty then
+            sethiddenproperty(plr, "SimulationRadius", math.huge)
+        end
+
+        local position = v6.HumanoidRootPart.Position
+        local bringRadius = getgenv().BringMobsRadius or 3000
+
+        for i, child in ipairs(workspace.Enemies:GetChildren()) do
+            if child ~= v6 then
+                local v7, v8, v9 = Mobs(child)
+
+                if v7 and child.Name == v6.Name then
+                    local magnitude = (v8.Position - position).Magnitude
+
+                    if magnitude <= bringRadius then
+                        if not v8:FindFirstChild("BodyVelocity") then
+                            local bodyVelocity = Instance.new("BodyVelocity")
+                            bodyVelocity.Name = "BodyVelocity"
+                            bodyVelocity.MaxForce = Vector3.new(1000000000, 1000000000, 1000000000)
+                            bodyVelocity.Velocity = Vector3.zero
+                            bodyVelocity.Parent = v8
+                        end
+
+                        if magnitude <= 10 then
+                            flag4 = true
+                        end
+
+                        if not flag4 and Network(v8) then
+                            v8.CFrame = CFrame.new(position)
+                        end
+
+                        v8.CanCollide = false
+                        v9.WalkSpeed = 0
+                        v9.JumpPower = 0
+                    end
+                end
+            end
+        end
+
+        if v6 and v6:FindFirstChild("HumanoidRootPart") then
+            v6.HumanoidRootPart.CanCollide = false
+            v6.Humanoid.WalkSpeed = 0
+            v6.Humanoid.JumpPower = 0
+        end
+    end)
 end
 
 IsSkillReady = function(arg, arg2)
