@@ -35,6 +35,33 @@ local function diag(msg)
     end)
 end
 
+-- Vanta: run this loader chunk and every hosted module in ONE shared env.
+-- Previously each boot built a fresh table and overwrote VANTA_HUB_ENV while
+-- this chunk ran in Vanta's own env, so duplicate autoExec deliveries split
+-- the UI callbacks (env A) from the active core (env B): bare flags such as
+-- `_B` (Bring Mobs) never reached the core. Reuse the env and adopt it here.
+local shared_env = rawget(getgenv(), "VANTA_HUB_ENV")
+if type(shared_env) ~= "table" then
+    shared_env = setmetatable({}, { __index = getgenv() })
+    getgenv().VANTA_HUB_ENV = shared_env
+end
+local env_ok = pcall(setfenv, 1, shared_env)
+diag("env_adopt=" .. tostring(env_ok))
+local function get_shared_env()
+    return shared_env
+end
+
+-- Vanta delivers its autoExec script more than once during a slow boot; a
+-- second concurrent loader run compiled a second core and split the env.
+-- Refuse overlapping boots (a live boot lasts ~30 s; stale locks expire).
+local load_started = os.clock()
+local inflight = rawget(getgenv(), "VANTA_HUB_LOADING_AT")
+if type(inflight) == "number" and load_started >= inflight and (load_started - inflight) < 120 then
+    diag("skip_duplicate_load age=" .. string.format("%.1f", load_started - inflight))
+    return
+end
+getgenv().VANTA_HUB_LOADING_AT = load_started
+
 local vanta_loadstring = getgenv().vanta_loadstring or getgenv().loadstring or loadstring
 assert(type(vanta_loadstring) == "function", "Vanta compiler loadstring unavailable")
 getgenv().vanta_loadstring = vanta_loadstring
@@ -246,18 +273,9 @@ do
     end
 end
 
--- Vanta's loadstring gives every compiled chunk a fresh env table, but the
--- deobfuscated hub relies on shared globals (core sets `replicated`, the
--- loader reads it). Share one env across all hosted chunks.
-local shared_env
-local function get_shared_env()
-    if not shared_env then
-        shared_env = setmetatable({}, { __index = getgenv() })
-        getgenv().VANTA_HUB_ENV = shared_env
-    end
-    return shared_env
-end
-
+-- Shared env table adopted by this loader chunk at the top of the file;
+-- hosted_loadstring pins every compiled module to it so core, loader and UI
+-- always share globals even if setfenv on a compiled chunk is ignored.
 local boot_nonce = BOOT_SEED
 -- Publish before any module fetch: loaderdeobfuscated.lua appends this nonce
 -- to its core/ui URLs so Vanta's game:HttpGet cache cannot serve stale bytes.
@@ -313,6 +331,7 @@ local ok, loader = pcall(function()
     return hosted_loadstring(HOST .. "loaderdeobfuscated.lua?v=" .. boot_nonce, "VantaLoader")
 end)
 if not ok or type(loader) ~= "function" then
+    getgenv().VANTA_HUB_LOADING_AT = nil
     diag("fetch_fail=" .. tostring(loader or ok))
     warn("Vanta loader: failed to load loaderdeobfuscated.lua ->", tostring(loader or ok))
     return
@@ -325,7 +344,9 @@ if run_ok then
     print("Vanta Hub loaded (hosted loader)")
     getgenv().VANTA_HUB_LOADED = true
     getgenv().VANTA_BOOT_NONCE = boot_nonce
+    getgenv().VANTA_HUB_LOADING_AT = nil
 else
+    getgenv().VANTA_HUB_LOADING_AT = nil
     local tb = ""
     pcall(function()
         tb = debug.traceback and tostring(debug.traceback(run_err)) or ""

@@ -13,6 +13,8 @@ redirects the hub's module fetches to this repo.
 - `Icons.lua` — icon name → asset ID table
 - `chest.lua` — chest module
 - `ServerReporter.luau` — standalone server reporter (reference)
+- `reload.lua` — hot reload wrapper: snapshots active toggles/sliders, removes the old
+  VantaUI ScreenGuis, fetches `loader.lua` fresh and restores the handles
 
 ## Notes
 
@@ -23,3 +25,8 @@ redirects the hub's module fetches to this repo.
 - Old Auto Farm hitting style is preserved: teleport-above target plus the
   seed-token `RE/RegisterHit` fast-attack path.
 - UI: title `Vanta`, Discord `https://discord.gg/vez9CuaPGN`.
+- Bring Mobs: freezes same-name mobs inside the radius, grid-slots them around the
+  hub target, and claims network ownership for far mobs by flying 6 studs above
+  them for 1.4 s before CFrame-ing them into place.
+- Farm self-heal: a target that takes no HP damage for 4 s of attack time is marked
+  `VantaStaleUntil` for 20 s and skipped, so the farm never sticks on a fake-locked mob.

@@ -346,13 +346,21 @@ Attack.DistH = function(arg, arg2)
     return flag4
 end
 
+-- Vanta: farm self-heal state. Targets that stop losing HP while we hit them
+-- (fake-locked / out-of-reach mobs) are marked VantaStaleUntil for a while so
+-- the farm loop lets them go instead of hammering them forever.
+VantaKillTrack = setmetatable({}, { __mode = "k" })
+VantaKillNoProgress = 4
+VantaStaleSeconds = 20
+
 Attack.Kill = function(arg, arg2)
     if not VantaCoreOwned() then
         return
     end
     if arg and arg2 then
         local humanoidRootPart2 = arg:FindFirstChild("HumanoidRootPart")
-        if not humanoidRootPart2 then
+        local humanoid2 = arg:FindFirstChildOfClass("Humanoid")
+        if not humanoidRootPart2 or not humanoid2 then
             return
         end
 
@@ -362,7 +370,40 @@ Attack.Kill = function(arg, arg2)
 
         local position = arg:GetAttribute("Locked").Position
         PosMon = position
-        BringEnemy()
+
+        -- Vanta: track HP progress; time spent inside BringEnemy (ownership
+        -- tour) is not counted as attack time.
+        local killT0 = os.clock()
+        local track = VantaKillTrack[arg]
+        if not track or track.hum ~= humanoid2 then
+            track = { hp = humanoid2.Health, t = killT0, hum = humanoid2 }
+            VantaKillTrack[arg] = track
+        end
+
+        BringEnemy(arg)
+
+        local killT1 = os.clock()
+        track.t = track.t + (killT1 - killT0)
+        if humanoid2.Health < track.hp - 0.5 then
+            track.hp = humanoid2.Health
+            track.t = killT1
+            if arg:GetAttribute("VantaStaleUntil") then
+                arg:SetAttribute("VantaStaleUntil", nil)
+            end
+        elseif killT1 - track.t > VantaKillNoProgress then
+            arg:SetAttribute("VantaStaleUntil", killT1 + VantaStaleSeconds)
+            arg:SetAttribute("Locked", nil)
+            VantaKillTrack[arg] = nil
+            local ks = getgenv().VantaKillStats
+            if type(ks) == "table" then
+                ks.stale = (ks.stale or 0) + 1
+                ks.lastStale = arg.Name
+            end
+        end
+        if not humanoidRootPart2.Parent then
+            return
+        end
+
         EquipWeapon(_G.SelectWeapon)
         local tool = game.Players.LocalPlayer.Character:FindFirstChildOfClass("Tool")
         local toolTip = tool and tool:FindFirstChild("ToolTip") and tool.ToolTip or ""
@@ -399,7 +440,7 @@ Attack.Kill2 = function(arg, arg2)
 
         local position = arg:GetAttribute("Locked").Position
         PosMon = position
-        BringEnemy()
+        BringEnemy(arg)
         EquipWeapon(_G.SelectWeapon)
         local tool = game.Players.LocalPlayer.Character:FindFirstChildOfClass("Tool")
         local toolTip = tool and tool:FindFirstChild("ToolTip") and tool.ToolTip or ""
@@ -433,7 +474,7 @@ Attack.KillSea = function(arg, arg2)
 
         local position = arg:GetAttribute("Locked").Position
         PosMon = position
-        BringEnemy()
+        BringEnemy(arg)
         EquipWeapon(_G.SelectWeapon)
         local tool = game.Players.LocalPlayer.Character:FindFirstChildOfClass("Tool")
         local toolTip = tool and tool:FindFirstChild("ToolTip") and tool.ToolTip or ""
@@ -457,7 +498,7 @@ Attack.Sword = function(arg, arg2)
 
         local position = arg:GetAttribute("Locked").Position
         PosMon = position
-        BringEnemy()
+        BringEnemy(arg)
         weaponSc("Sword")
         _tp(arg.HumanoidRootPart.CFrame * CFrame.new(0, 30, 0))
 
@@ -484,7 +525,7 @@ Attack.Mas = function(arg, arg2)
 
         local position = arg:GetAttribute("Locked").Position
         PosMon = position
-        BringEnemy()
+        BringEnemy(arg)
 
         if arg.Humanoid.Health <= HealthM then
             weaponSc("Blox Fruit")
@@ -520,7 +561,7 @@ Attack.Masgun = function(arg, arg2)
 
         local position = arg:GetAttribute("Locked").Position
         PosMon = position
-        BringEnemy()
+        BringEnemy(arg)
 
         if arg.Humanoid.Health <= HealthM then
             weaponSc("Gun")
@@ -570,116 +611,302 @@ statsSetings = function(arg, arg2)
     end
 end
 
+-- ============================================================================
+-- Vanta: Bring Mobs rebuild.
+-- The old BringEnemy gated every CFrame behind isnetworkowner(part), which is
+-- always false on the client, so literally no mob was ever moved. Client-side
+-- CFrame pinning sticks only while the client owns network ownership of the
+-- mob, and the server hands ownership to whoever is close. So BringEnemy now:
+--   1. freezes every same-name live mob within Bring Mobs Radius first (zero
+--      BodyVelocity, HRP CanCollide off, WalkSpeed/JumpPower 0) so nothing
+--      wanders off or hurts the player during the tour;
+--   2. uses the hub target as anchor and a small grid of slots around it
+--      (4 studs apart in X, alternating +3 in Z);
+--   3. CFrames mobs within 60 studs of the player straight to their slot,
+--      and for far ones smoothly flies 6 studs above the mob, holds 1.4 s to
+--      claim ownership, CFrames the mob to its slot and checks it stuck;
+--   4. flies back above the anchor when the tour is over.
+-- Every call re-checks the slots, so a mob that ever reverts is picked up
+-- again on a later tick. Toggling Bring Mobs off restores frozen mobs.
+-- ============================================================================
+VantaBringFrozen = setmetatable({}, { __mode = "k" })
+VantaBringTourSpeed = 420
+
+local function VantaBringHover()
+    local char = plr.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if not root or not hum or hum.Health <= 0 then
+        return nil
+    end
+    return root
+end
+
+local function VantaBringStats()
+    local bs = getgenv().VantaBringStats
+    if type(bs) ~= "table" then
+        bs = { calls = 0, frozen = 0, direct = 0, brought = 0, tours = 0, fail = 0, pending = 0, unfrozen = 0 }
+        getgenv().VantaBringStats = bs
+    end
+    return bs
+end
+
+local function VantaBringFreeze(model, hum, root)
+    root.CanCollide = false
+    hum.WalkSpeed = 0
+    hum.JumpPower = 0
+    if not root:FindFirstChild("VantaBringHold") then
+        local holder = Instance.new("BodyVelocity")
+        holder.Name = "VantaBringHold"
+        holder.MaxForce = Vector3.new(1e9, 1e9, 1e9)
+        holder.Velocity = Vector3.zero
+        holder.Parent = root
+    end
+    if not VantaBringFrozen[model] then
+        VantaBringFrozen[model] = { hum = hum, root = root }
+    end
+end
+
+local function VantaBringUnfreezeAll()
+    local bs = VantaBringStats()
+    for model, entry in pairs(VantaBringFrozen) do
+        VantaBringFrozen[model] = nil
+        if model.Parent and entry.hum.Parent and entry.root.Parent then
+            pcall(function()
+                entry.hum.WalkSpeed = 16
+                entry.hum.JumpPower = 50
+                entry.root.CanCollide = true
+                local holder = entry.root:FindFirstChild("VantaBringHold")
+                if holder then
+                    holder:Destroy()
+                end
+            end)
+        end
+        bs.unfrozen = bs.unfrozen + 1
+    end
+end
+
+-- smooth frame-stepped flight for the ownership tour (the 360-420 stud/s
+-- stepping proven live to reach and hold without rubber-banding)
+local function VantaBringFly(pos, timeout)
+    local t0 = os.clock()
+    while os.clock() - t0 < timeout do
+        local root = VantaBringHover()
+        if not root then
+            return false
+        end
+        local cur = root.Position
+        local delta = pos - cur
+        local dist = delta.Magnitude
+        if dist <= 2 then
+            return true
+        end
+        local dt = task.wait()
+        if not dt or dt <= 0 then
+            dt = 1 / 60
+        end
+        if dt > 0.1 then
+            dt = 0.1
+        end
+        local step = math.min(dist, VantaBringTourSpeed * dt)
+        root.CFrame = CFrame.new(cur + delta.Unit * step)
+    end
+    return false
+end
+
+local function VantaBringVisit(entry, slot)
+    local root = entry.root
+    if not root.Parent then
+        return false
+    end
+    local hover = root.Position + Vector3.new(0, 6, 0)
+    local myRoot = VantaBringHover()
+    if not myRoot then
+        return false
+    end
+    local dist = (hover - myRoot.Position).Magnitude
+    if not VantaBringFly(hover, dist / VantaBringTourSpeed + 4) then
+        return false
+    end
+    -- pin above the mob for 1.4 s so the server hands us network ownership
+    local holdEnd = os.clock() + 1.4
+    repeat
+        local r = VantaBringHover()
+        if not r or not root.Parent then
+            return false
+        end
+        r.CFrame = CFrame.new(root.Position + Vector3.new(0, 6, 0))
+        task.wait(0.05)
+    until os.clock() >= holdEnd
+    if not root.Parent then
+        return false
+    end
+    root.CFrame = CFrame.new(slot)
+    task.wait(0.2)
+    if not root.Parent then
+        return false
+    end
+    return (root.Position - slot).Magnitude < 15
+end
+
 BringEnemy = function(arg)
-    local v6 = arg
-    if not _B then
+    if not VantaCoreOwned() then
         return
     end
-
-    if not v6 then
-        local character3 = plr.Character
-        local humanoidRootPart2 = character3 and plr.Character:FindFirstChild("HumanoidRootPart")
-        if not humanoidRootPart2 then
+    if not (getgenv().VantaBringMobs or _B) then
+        return
+    end
+    if getgenv().VantaBringBusy then
+        return
+    end
+    local target = arg
+    if not target or not target.Parent then
+        target = nil
+        local myRoot0 = VantaBringHover()
+        if not myRoot0 then
             return
         end
-        local huge = math.huge
-
-        for i, child in ipairs(workspace.Enemies:GetChildren()) do
+        local best = math.huge
+        for _, child in ipairs(workspace.Enemies:GetChildren()) do
             local humanoid = child:FindFirstChildOfClass("Humanoid")
-            local humanoidRootPart3 = child:FindFirstChild("HumanoidRootPart")
-
-            if humanoid and humanoidRootPart3 and humanoid.Health > 0 then
-                local magnitude = (humanoidRootPart3.Position - humanoidRootPart2.Position).Magnitude
-
-                if magnitude < huge then
-                    huge = magnitude
-                    v6 = child
+            local root = child:FindFirstChild("HumanoidRootPart")
+            if humanoid and root and humanoid.Health > 0 then
+                local magnitude = (root.Position - myRoot0.Position).Magnitude
+                if magnitude < best then
+                    best = magnitude
+                    target = child
                 end
             end
         end
+    end
+    if not target then
+        return
+    end
+    local targetRoot = target:FindFirstChild("HumanoidRootPart")
+    local targetHum = target:FindFirstChildOfClass("Humanoid")
+    if not targetRoot or not targetHum or targetHum.Health <= 0 then
+        return
+    end
 
-        if not v6 then
+    getgenv().VantaBringBusy = true
+    local ok, err = pcall(function()
+        local bs = VantaBringStats()
+        bs.calls = bs.calls + 1
+
+        pcall(function()
+            plr.SimulationRadius = math.max(plr.SimulationRadius or 0, 1000)
+            plr.MaximumSimulationRadius = math.max(plr.MaximumSimulationRadius or 0, 1000)
+        end)
+
+        local anchorPos = targetRoot.Position
+        local radius = tonumber(getgenv().BringMobsRadius) or 3000
+        if radius < 50 then
+            radius = 50
+        end
+        local myRoot = VantaBringHover()
+        if not myRoot then
             return
         end
-    end
+        local myPos = myRoot.Position
 
-    local flag4 = false
-
-    Mobs = function(arg2)
-        local humanoid = arg2:FindFirstChildOfClass("Humanoid")
-        local humanoidRootPart2 = arg2:FindFirstChild("HumanoidRootPart")
-        local flag5 = humanoid and humanoidRootPart2 and humanoid.Health > 0
-        return flag5, humanoidRootPart2, humanoid
-    end
-
-    Network = function(arg2)
-        if isnetworkowner then
-            return isnetworkowner(arg2)
-        end
-        local flag5 = arg2.ReceiveAge == 0
-
-        if flag5 then
-            if arg2.Anchored then
-                flag5 = false
-            else
-                flag5 = true
+        -- freeze first: anchor + every same-name live mob inside the radius
+        VantaBringFreeze(target, targetHum, targetRoot)
+        local mobs = {}
+        for _, child in ipairs(workspace.Enemies:GetChildren()) do
+            if child ~= target then
+                local humanoid = child:FindFirstChildOfClass("Humanoid")
+                local root = child:FindFirstChild("HumanoidRootPart")
+                if humanoid and root and humanoid.Health > 0 and child.Name == target.Name and (root.Position - anchorPos).Magnitude <= radius then
+                    VantaBringFreeze(child, humanoid, root)
+                    mobs[#mobs + 1] = { hum = humanoid, root = root }
+                end
             end
         end
-
-        if flag5 then
-            flag5 = arg2.Velocity.Magnitude > 0
+        bs.frozen = bs.frozen + #mobs + 1
+        if #mobs == 0 then
+            return
         end
+        table.sort(mobs, function(a, b)
+            return (a.root.Position - anchorPos).Magnitude < (b.root.Position - anchorPos).Magnitude
+        end)
 
-        return flag5
-    end
-
-    pcall(function()
-        if sethiddenproperty then
-            sethiddenproperty(plr, "SimulationRadius", math.huge)
-        end
-
-        local position = v6.HumanoidRootPart.Position
-        local bringRadius = getgenv().BringMobsRadius or 3000
-
-        for i, child in ipairs(workspace.Enemies:GetChildren()) do
-            if child ~= v6 then
-                local v7, v8, v9 = Mobs(child)
-
-                if v7 and child.Name == v6.Name then
-                    local magnitude = (v8.Position - position).Magnitude
-
-                    if magnitude <= bringRadius then
-                        if not v8:FindFirstChild("BodyVelocity") then
-                            local bodyVelocity = Instance.new("BodyVelocity")
-                            bodyVelocity.Name = "BodyVelocity"
-                            bodyVelocity.MaxForce = Vector3.new(1000000000, 1000000000, 1000000000)
-                            bodyVelocity.Velocity = Vector3.zero
-                            bodyVelocity.Parent = v8
-                        end
-
-                        if magnitude <= 10 then
-                            flag4 = true
-                        end
-
-                        if not flag4 and Network(v8) then
-                            v8.CFrame = CFrame.new(position)
-                        end
-
-                        v8.CanCollide = false
-                        v9.WalkSpeed = 0
-                        v9.JumpPower = 0
+        -- assign grid slots around the anchor; direct-CFrame near mobs, queue far ones
+        local farList = {}
+        for i = 1, #mobs do
+            local e = mobs[i]
+            local root = e.root
+            e.slot = anchorPos + Vector3.new(i * 4, 0, (i % 2 == 1) and 3 or 0)
+            if root.Parent and e.hum.Health > 0 then
+                local dSlot = (root.Position - e.slot).Magnitude
+                if dSlot > 12 then
+                    if (root.Position - myPos).Magnitude <= 60 then
+                        root.CFrame = CFrame.new(e.slot)
+                        bs.direct = bs.direct + 1
+                    else
+                        farList[#farList + 1] = e
                     end
                 end
             end
         end
-
-        if v6 and v6:FindFirstChild("HumanoidRootPart") then
-            v6.HumanoidRootPart.CanCollide = false
-            v6.Humanoid.WalkSpeed = 0
-            v6.Humanoid.JumpPower = 0
+        if #farList == 0 then
+            return
         end
+
+        -- ownership tour: visit each far mob, then CFrame it to its slot
+        getgenv().VantaBringTouring = true
+        local budgetEnd = os.clock() + 16
+        for i = 1, #farList do
+            if os.clock() >= budgetEnd then
+                bs.pending = bs.pending + (#farList - i + 1)
+                break
+            end
+            local e = farList[i]
+            if e.root.Parent and e.hum.Health > 0 then
+                bs.tours = bs.tours + 1
+                if VantaBringVisit(e, e.slot) then
+                    bs.brought = bs.brought + 1
+                else
+                    bs.fail = bs.fail + 1
+                end
+            end
+        end
+        -- return above the anchor so the farm/hit loop resumes in range
+        local back = anchorPos + Vector3.new(0, 10, 0)
+        local r2 = VantaBringHover()
+        if r2 then
+            local dBack = (r2.Position - back).Magnitude
+            if dBack > 2 then
+                VantaBringFly(back, dBack / VantaBringTourSpeed + 4)
+            end
+        end
+        getgenv().VantaBringTouring = false
     end)
+    getgenv().VantaBringTouring = false
+    getgenv().VantaBringBusy = false
+    if not ok then
+        local bs = VantaBringStats()
+        bs.error = tostring(err)
+    end
 end
+
+-- Bring Mobs off: release anything we froze (and drop our hold velocity)
+task.spawn(function()
+    while task.wait(0.5) do
+        if not VantaCoreOwned() then
+            break
+        end
+        if not (getgenv().VantaBringMobs or _B) then
+            local any = false
+            for _ in pairs(VantaBringFrozen) do
+                any = true
+                break
+            end
+            if any then
+                VantaBringUnfreezeAll()
+            end
+        end
+    end
+end)
 
 IsSkillReady = function(arg, arg2)
     local localPlayer = game.Players.LocalPlayer
@@ -1915,6 +2142,10 @@ VantaFarmFlyTo = function(cframe3)
     if not cframe3 or not VantaCoreOwned() then
         return
     end
+    -- Vanta: Bring Mobs owns the character while its ownership tour is running
+    if getgenv().VantaBringTouring then
+        return
+    end
     VantaFlyPos = cframe3.Position
     VantaFlyActive = true
     if tbl6.Tween then
@@ -1928,6 +2159,9 @@ RunService.Heartbeat:Connect(function(dt)
         if not VantaCoreOwned() then
             VantaFlyActive = false
             VantaFlyPos = nil
+            return
+        end
+        if getgenv().VantaBringTouring then
             return
         end
         if not VantaFlyActive or not VantaFlyPos then
@@ -1979,6 +2213,9 @@ end)
 
 _tp = function(arg)
     if not VantaCoreOwned() then
+        return
+    end
+    if getgenv().VantaBringTouring then
         return
     end
     local cframe3 = nil
@@ -2106,6 +2343,9 @@ TeleportToTarget = function(arg)
 end
 
 notween = function(cFrame)
+    if getgenv().VantaBringTouring then
+        return
+    end
     plr.Character.HumanoidRootPart.CFrame = cFrame
 end
 
@@ -3358,6 +3598,11 @@ MatchesMobName = function(arg, arg2)
 end
 
 IsFarmableMob = function(arg)
+    -- Vanta: skip mobs that stopped taking damage recently (see Attack.Kill)
+    local staleUntil = arg:GetAttribute("VantaStaleUntil")
+    if staleUntil and os.clock() < staleUntil then
+        return false
+    end
     local flag7 = arg:GetAttribute("EscapeKey") == nil and Attack.Alive(arg)
     return flag7
 end
@@ -14051,7 +14296,7 @@ task.spawn(function()
                                     end
                                     _tp(humanoidRootPart3.CFrame * CFrame.new(0, 20, 0))
                                     Attack.Kill(child, _G.Level)
-                                until not GuiShown("Quest") or not _G.Level or not child.Parent or not Attack.Alive(child)
+                                until not GuiShown("Quest") or not _G.Level or not child.Parent or not Attack.Alive(child) or not IsFarmableMob(child)
 
                                 break
                             end
