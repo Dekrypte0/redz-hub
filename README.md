@@ -25,8 +25,11 @@ redirects the hub's module fetches to this repo.
 - Old Auto Farm hitting style is preserved: teleport-above target plus the
   seed-token `RE/RegisterHit` fast-attack path.
 - UI: title `Vanta`, Discord `https://discord.gg/vez9CuaPGN`.
-- Bring Mobs: freezes same-name mobs inside the radius, grid-slots them around the
-  hub target, and claims network ownership for far mobs by flying 6 studs above
-  them for 1.4 s before CFrame-ing them into place.
-- Farm self-heal: a target that takes no HP damage for 4 s of attack time is marked
-  `VantaStaleUntil` for 20 s and skipped, so the farm never sticks on a fake-locked mob.
+- Bring Mobs: non-blocking pull. While the toggle is on, each attack CFrames the
+  other live same-name mobs inside the radius onto small slots beside the current
+  target so the fast-attack hit list reaches them. No waits, no freezing and no
+  player movement; mobs the client does not network-own simply keep their
+  server-side position.
+- Auto Farm: the attack path is the restored teleport-above + seed-token
+  `RE/RegisterHit` loop. Nothing in `Attack.Kill` blocks, freezes mobs, or skips
+  targets based on damage history.
