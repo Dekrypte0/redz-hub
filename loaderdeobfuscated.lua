@@ -1050,7 +1050,7 @@ do
     local v45 = tbl.Settings:AddToggle({
         Name = "Bring Mobs",
         Description = "",
-        Default = true,
+        Default = false,
         Callback = function(arg)
             _B = arg
             getgenv().VantaBringMobs = arg

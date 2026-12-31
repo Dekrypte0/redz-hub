@@ -25,11 +25,14 @@ redirects the hub's module fetches to this repo.
 - Old Auto Farm hitting style is preserved: teleport-above target plus the
   seed-token `RE/RegisterHit` fast-attack path.
 - UI: title `Vanta`, Discord `https://discord.gg/vez9CuaPGN`.
-- Bring Mobs: non-blocking pull. While the toggle is on, each attack CFrames the
-  other live same-name mobs inside the radius onto small slots beside the current
-  target so the fast-attack hit list reaches them. No waits, no freezing and no
-  player movement; mobs the client does not network-own simply keep their
-  server-side position.
+- Bring Mobs: **off by default**, strictly opt-in (`VantaBringMobs` and `_B` must
+  both be true). While on, each attack CFrames the other live same-name mobs
+  inside the radius onto small slots beside the current target. No waits, no
+  freezing and no player movement; while off it does nothing at all.
 - Auto Farm: the attack path is the restored teleport-above + seed-token
   `RE/RegisterHit` loop. Nothing in `Attack.Kill` blocks, freezes mobs, or skips
   targets based on damage history.
+- Quest detection: after a fresh join `GuideData` may be loaded before the game
+  populates `QuestData.Info`. `QuestDataActive()` now returns `nil` in that case
+  instead of `false`, so `GuiShown("Quest")` falls through to the live HUD
+  `QuestWindow` and Auto Farm no longer loops on `StartQuest` with no attacks.

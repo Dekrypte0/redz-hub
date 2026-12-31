@@ -587,7 +587,9 @@ BringEnemy = function(arg)
     if not VantaCoreOwned() then
         return
     end
-    if not (getgenv().VantaBringMobs or _B) then
+    -- Vanta: strictly opt-in. Both the UI callback flag and the env flag have
+    -- to be true; Bring Mobs is off by default and does nothing while off.
+    if not (getgenv().VantaBringMobs and _B) then
         return
     end
     local target = arg
@@ -3041,8 +3043,17 @@ QuestDataActive = function()
     if not v7 then
         return nil
     end
-    local flag7 = ActiveQuestData() ~= nil
-    return flag7
+    -- Vanta: GuideData can be present before the game fills Data.QuestData.Info
+    -- (observed after a fresh join: ActiveQuestData() returned nil while the
+    -- HUD QuestWindow was visible). Returning false here made GuiShown("Quest")
+    -- short-circuit to false, so Auto Farm thought no quest was active, never
+    -- attacked, and looped on StartQuest. Only report false when the module
+    -- actually has live quest data; otherwise return nil so GuiShown falls
+    -- through to the real QuestWindow / tracked frame.
+    if ActiveQuestData() == nil then
+        return nil
+    end
+    return true
 end
 
 QuestSignature = function()
