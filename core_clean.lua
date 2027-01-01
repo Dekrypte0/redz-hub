@@ -6985,7 +6985,7 @@ spawn(function()
                             end
 
                             local v11 = next
-                            local response, v12 = game.ReplicatedStorage:WaitForChild("Remotes").CommF_:InvokeServer("GetFruits")
+                            local response, v12 = game.ReplicatedStorage:WaitForChild("Remotes").CommF_:InvokeServer("GetFruits", false)
 
                             for k, v13 in v11, response, v12 do
                                 if v13.Price >= 1000000 then
@@ -9135,7 +9135,7 @@ spawn(function()
                     FruitPrice = {}
                     FruitStore = {}
                     local v11 = next
-                    local response, v12 = replicated:WaitForChild("Remotes").CommF_:InvokeServer("GetFruits")
+                    local response, v12 = replicated:WaitForChild("Remotes").CommF_:InvokeServer("GetFruits", false)
 
                     for k, v13 in v11, response, v12 do
                         if v13.Price >= 1000000 then
@@ -12910,7 +12910,7 @@ getFruitStock = function()
     local str3 = str2
 
     local ok3, result3 = pcall(function()
-        return game:GetService("ReplicatedStorage").Remotes.CommF_:InvokeServer("GetFruits")
+        return game:GetService("ReplicatedStorage").Remotes.CommF_:InvokeServer("GetFruits", false)
     end)
 
     if ok3 and result3 then
@@ -13045,7 +13045,7 @@ spawn(function()
     pcall(function()
         while wait() do
             if getgenv().AutoBuyFruitSniper then
-                game:GetService("ReplicatedStorage").Remotes.CommF_:InvokeServer("GetFruits")
+                game:GetService("ReplicatedStorage").Remotes.CommF_:InvokeServer("GetFruits", false)
                 game:GetService("ReplicatedStorage").Remotes.CommF_:InvokeServer("PurchaseRawFruit", getgenv().SelectFruit)
             end
         end
@@ -13100,7 +13100,7 @@ task.spawn(function()
             pcall(function()
                 if not GetBP("Special Microchip") then
                     local name = nil
-                    local response = replicated.Remotes.CommF_:InvokeServer("GetFruits")
+                    local response = replicated.Remotes.CommF_:InvokeServer("GetFruits", false)
 
                     for k, v11 in pairs(response) do
                         if v11.Price <= 490000 then
