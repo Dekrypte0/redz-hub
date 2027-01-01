@@ -1053,6 +1053,8 @@ do
         Default = false,
         Callback = function(arg)
             _B = arg
+            _G._B = arg
+            getgenv()._B = arg
             getgenv().VantaBringMobs = arg
         end,
     })

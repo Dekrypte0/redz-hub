@@ -138,8 +138,8 @@ local function makeTheme(name, label, p)
         TextMuted = p.textMuted or Color3.fromRGB(118, 123, 142),
         TrackOff = p.track or p.surface2,
         Knob = p.knob or p.accent2 or p.accent,
-        Success = Color3.fromRGB(52, 211, 153),
-        Danger = Color3.fromRGB(248, 113, 113),
+        Success = p.success or Color3.fromRGB(52, 211, 153),
+        Danger = p.danger or Color3.fromRGB(248, 113, 113),
         White = White,
         Black = Black,
         OnAccent = p.onAccent or White,
@@ -148,7 +148,19 @@ local function makeTheme(name, label, p)
 end
 
 local ThemeList = {
-    makeTheme("Nebula", "Nebula", {
+    -- Default: Vanta maroon / crimson (matches the Moondiety-style reference).
+    makeTheme("Vanta", "Vanta", {
+        bg = Color3.fromRGB(40, 11, 16), bg2 = Color3.fromRGB(26, 8, 11), sidebar = Color3.fromRGB(34, 10, 14),
+        surface = Color3.fromRGB(64, 24, 31), surface2 = Color3.fromRGB(82, 32, 40), elevated = Color3.fromRGB(98, 40, 48),
+        stroke = Color3.fromRGB(128, 57, 66), strokeSoft = Color3.fromRGB(88, 37, 45),
+        accent = Color3.fromRGB(228, 56, 52), accent2 = Color3.fromRGB(250, 116, 104), accentDark = Color3.fromRGB(158, 30, 35),
+        track = Color3.fromRGB(42, 15, 20), knob = Color3.fromRGB(255, 247, 247),
+        text = Color3.fromRGB(252, 245, 246), textDim = Color3.fromRGB(224, 184, 187), textMuted = Color3.fromRGB(168, 120, 125),
+        success = Color3.fromRGB(48, 168, 118),
+    }),
+    -- Older default theme, kept as a selectable palette. Renamed so a saved
+    -- settings file from before the restyle ("Nebula") falls back to Vanta.
+    makeTheme("Nebula Classic", "Nebula Classic", {
         bg = Color3.fromRGB(17, 18, 25), bg2 = Color3.fromRGB(13, 14, 20), sidebar = Color3.fromRGB(15, 16, 23),
         surface = Color3.fromRGB(24, 25, 33), surface2 = Color3.fromRGB(31, 32, 43), elevated = Color3.fromRGB(38, 40, 53),
         stroke = Color3.fromRGB(50, 53, 69), strokeSoft = Color3.fromRGB(37, 39, 52),
@@ -474,6 +486,45 @@ local function mkText(props, parent, weight)
     local lbl = new("TextLabel", props, parent)
     applyFont(lbl, weight or W_MED)
     return lbl
+end
+
+-- Draws a small chevron from two bars so it never relies on font glyph coverage.
+local function makeChevron(parent, color, width, height, thickness, downward, zIndex)
+    local w = width or 10
+    local h = height or 10
+    local t = thickness or 2
+    local z = zIndex or 9
+    local wrap = new("Frame", {
+        Name = "Chevron",
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        Size = UDim2.new(0, w, 0, h),
+        ZIndex = z,
+    }, parent)
+    local function bar(xOff, yOff, barH, rot)
+        local b = new("Frame", {
+            Name = "Bar",
+            BackgroundColor3 = color,
+            BorderSizePixel = 0,
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.new(0.5, xOff, 0.5, yOff),
+            Size = UDim2.new(0, t, 0, barH),
+            Rotation = rot,
+            ZIndex = z + 1,
+        }, wrap)
+        corner(b, 1)
+        return b
+    end
+    if downward then
+        local half = math.max(3, h - 4)
+        bar(-t, 0, half, -45)
+        bar(t, 0, half, 45)
+    else
+        local half = math.max(3, h - 4)
+        bar(0, -t, half, -45)
+        bar(0, t, half, 45)
+    end
+    return wrap
 end
 
 local function getGuiParent()
@@ -816,7 +867,6 @@ local function showNotify(config)
         ZIndex = 5,
     }, gui)
     bgRole(frame, "bg")
-    addGradient(frame, "sidebar", "bg", 25)
     corner(frame, 12)
     addStroke(frame, "strokeSoft", 1, 0.1)
 
@@ -976,13 +1026,13 @@ local function makeMiniButton(parent, name, iconName, glyph, order)
         AutoButtonColor = false,
         BorderSizePixel = 0,
         Text = "",
-        Size = UDim2.new(0, 28, 0, 28),
+        Size = UDim2.new(0, 30, 0, 30),
         LayoutOrder = order or 1,
         ZIndex = 6,
     }, parent)
-    corner(btn, 8)
+    corner(btn, 15)
     bgRole(btn, "surface")
-    addStroke(btn, "strokeSoft", 1, 0.2)
+    addStroke(btn, "strokeSoft", 1, 0.3)
     local iconUrl = iconName and resolveIcon(iconName) or nil
     local glyphInst = nil
     local iconInst = nil
@@ -1004,7 +1054,7 @@ local function makeMiniButton(parent, name, iconName, glyph, order)
             Text = glyph or "?",
             TextSize = 14,
             TextColor3 = Theme.TextDim,
-            Size = UDim2.new(1, 0, 1, 0),
+            Size = UDim2.new(1, 0, 1, -1),
             ZIndex = 7,
         }, btn, W_BOLD)
     end
@@ -1119,7 +1169,9 @@ function Library:MakeWindow(config)
     }, root)
     corner(container, 20)
     bgRole(container, "bg")
-    local containerStroke = addStroke(container, "strokeSoft", 1, 0.2)
+    -- Flat maroon base: UIGradient renders dark colors crushed to near-black in
+    -- the client, so large background panels stay flat and let cards carry depth.
+    local containerStroke = addStroke(container, "stroke", 1, 0.45)
     containerStroke:SetAttribute("VStroke", "strokeSoft")
     local glowLine = addGlowLine(container, 0.7)
 
@@ -1128,7 +1180,7 @@ function Library:MakeWindow(config)
         tween(glowLine, FADE, { BackgroundTransparency = 0.25 })
     end)
     container.MouseLeave:Connect(function()
-        tween(containerStroke, FADE, { Color = Theme.StrokeSoft, Transparency = 0.2 })
+        tween(containerStroke, FADE, { Color = Theme.Stroke, Transparency = 0.45 })
         tween(glowLine, FADE, { BackgroundTransparency = 0.5 })
     end)
 
@@ -1157,16 +1209,30 @@ function Library:MakeWindow(config)
     corner(logo, 10)
     bgRole(logo, "accent")
     addGradient(logo, "accent2", "accentDark", 45)
-    addStroke(logo, "accent2", 1, 0.65)
-    local logoGlyph = mkText({
-        Name = "Glyph",
-        BackgroundTransparency = 1,
-        Text = "V",
-        TextSize = 17,
-        TextColor3 = Theme.White,
-        Size = UDim2.new(1, 0, 1, 0),
-        ZIndex = 8,
-    }, logo, W_BOLD)
+    addStroke(logo, "accent2", 1, 0.55)
+    local logoIconUrl = resolveIcon("flame")
+    if logoIconUrl then
+        new("ImageLabel", {
+            Name = "Glyph",
+            BackgroundTransparency = 1,
+            Image = logoIconUrl,
+            ImageColor3 = Theme.White,
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.new(0.5, 0, 0.5, 0),
+            Size = UDim2.new(0, 19, 0, 19),
+            ZIndex = 8,
+        }, logo)
+    else
+        mkText({
+            Name = "Glyph",
+            BackgroundTransparency = 1,
+            Text = "V",
+            TextSize = 17,
+            TextColor3 = Theme.White,
+            Size = UDim2.new(1, 0, 1, 0),
+            ZIndex = 8,
+        }, logo, W_BOLD)
+    end
 
     local wobbling = false
     local function playLogoWobble()
@@ -1211,36 +1277,37 @@ function Library:MakeWindow(config)
         Name = "Title",
         BackgroundTransparency = 1,
         Text = title,
-        TextSize = 15,
+        TextSize = 18,
         TextColor3 = Theme.Text,
         TextXAlignment = Enum.TextXAlignment.Left,
         TextTruncate = Enum.TextTruncate.AtEnd,
-        Position = UDim2.new(0, 64, 0, 13),
-        Size = UDim2.new(0, 380, 0, 20),
+        Position = UDim2.new(0, 64, 0, 11),
+        Size = UDim2.new(0, 360, 0, 24),
         ZIndex = 6,
-    }, topbar, W_SEMIBOLD)
+    }, topbar, W_BOLD)
     fgRole(titleLabel, "text")
 
     local subtitleLabel = mkText({
         Name = "SubTitle",
         BackgroundTransparency = 1,
-        Text = subtitle,
-        TextSize = 11,
-        TextColor3 = Theme.TextDim,
+        Text = string.upper(subtitle),
+        TextSize = 10,
+        TextColor3 = Theme.AccentBright,
         TextXAlignment = Enum.TextXAlignment.Left,
-        Position = UDim2.new(0, 64, 0, 34),
-        Size = UDim2.new(0, 380, 0, 14),
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        Position = UDim2.new(0, 65, 0, 36),
+        Size = UDim2.new(0, 360, 0, 14),
         ZIndex = 6,
-    }, topbar, W_MED)
-    fgRole(subtitleLabel, "textDim")
+    }, topbar, W_SEMIBOLD)
+    fgRole(subtitleLabel, "accent2")
 
-    -- Top-right controls
+    -- Top-right controls (round icon buttons, like the reference header)
     local controls = new("Frame", {
         Name = "Controls",
         BackgroundTransparency = 1,
         AnchorPoint = Vector2.new(1, 0.5),
         Position = UDim2.new(1, -14, 0.5, 0),
-        Size = UDim2.new(0, 62, 0, 28),
+        Size = UDim2.new(0, 138, 0, 30),
         ZIndex = 6,
     }, topbar)
     new("UIListLayout", {
@@ -1251,16 +1318,19 @@ function Library:MakeWindow(config)
         Padding = UDim.new(0, 6),
     }, controls)
 
-    local paletteBtn = makeMiniButton(controls, "Palette", "palette", "T", 1)
-    local minimizeBtn = makeMiniButton(controls, "Minimize", nil, "\u{2014}", 2)
+    local searchBtn = makeMiniButton(controls, "HeaderSearch", "search", "\u{2315}", 1)
+    local paletteBtn = makeMiniButton(controls, "Palette", "palette", "T", 2)
+    local minimizeBtn = makeMiniButton(controls, "Minimize", nil, "\u{2014}", 3)
     local minimizeGlyph = minimizeBtn:FindFirstChild("Glyph")
+    local closeBtn = makeMiniButton(controls, "Close", "x", "\u{00D7}", 4)
+    local closeGlyph = closeBtn:FindFirstChild("Glyph")
 
     -- Status chips
     local chips = new("Frame", {
         Name = "Chips",
         BackgroundTransparency = 1,
         AnchorPoint = Vector2.new(1, 0.5),
-        Position = UDim2.new(1, -88, 0.5, 0),
+        Position = UDim2.new(1, -166, 0.5, 0),
         Size = UDim2.new(0, 0, 0, 24),
         AutomaticSize = Enum.AutomaticSize.X,
         ZIndex = 6,
@@ -1277,16 +1347,34 @@ function Library:MakeWindow(config)
     local pingChip = makeChip(chips, "-- ms", 2)
     local jobChip = makeChip(chips, "Server", 3)
 
+    -- Thin crimson divider with a centred diamond marker.
     local topDivider = new("Frame", {
         Name = "TopDivider",
-        BackgroundColor3 = Theme.StrokeSoft,
-        BackgroundTransparency = 0.35,
+        BackgroundColor3 = Theme.Accent,
+        BackgroundTransparency = 0,
         BorderSizePixel = 0,
         Position = UDim2.new(0, 0, 0, TOPBAR_H - 1),
         Size = UDim2.new(1, 0, 0, 1),
         ZIndex = 4,
     }, container)
-    bgRole(topDivider, "strokeSoft")
+    bgRole(topDivider, "accent")
+    local topDividerGrad = addGradient(topDivider, "accentDark", "accentDark", 0, "accent")
+    topDividerGrad.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 1),
+        NumberSequenceKeypoint.new(0.5, 0.3),
+        NumberSequenceKeypoint.new(1, 1),
+    })
+    local topDiamond = new("Frame", {
+        Name = "Diamond",
+        BackgroundColor3 = Theme.AccentBright,
+        BorderSizePixel = 0,
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.new(0.5, 0, 0, TOPBAR_H - 1),
+        Size = UDim2.new(0, 6, 0, 6),
+        Rotation = 45,
+        ZIndex = 5,
+    }, container)
+    bgRole(topDiamond, "accent2")
 
     -- Sidebar -------------------------------------------------------------
     local sidebar = new("Frame", {
@@ -1318,7 +1406,7 @@ function Library:MakeWindow(config)
         Size = UDim2.new(0, SIDEBAR_W - 20, 0, 32),
         ZIndex = 5,
     }, sidebar)
-    corner(searchWrap, 9)
+    corner(searchWrap, 11)
     bgRole(searchWrap, "surface")
     addStroke(searchWrap, "strokeSoft", 1, 0.35)
     local searchIcon = new("ImageLabel", {
@@ -1356,12 +1444,13 @@ function Library:MakeWindow(config)
         CanvasSize = UDim2.new(0, 0, 0, 0),
         AutomaticCanvasSize = Enum.AutomaticSize.Y,
         ScrollingDirection = Enum.ScrollingDirection.Y,
-        ScrollBarThickness = 3,
-        ScrollBarImageColor3 = Theme.Stroke,
-        ScrollBarImageTransparency = 0.25,
+        ScrollBarThickness = 4,
+        ScrollBarImageColor3 = Theme.Accent,
+        ScrollBarImageTransparency = 0.2,
         ElasticBehavior = Enum.ElasticBehavior.Never,
         ZIndex = 5,
     }, sidebar)
+    tabList:SetAttribute("VScroll", "accent")
     local tabLayout = new("UIListLayout", {
         Padding = UDim.new(0, 4),
         SortOrder = Enum.SortOrder.LayoutOrder,
@@ -1534,13 +1623,27 @@ function Library:MakeWindow(config)
         ZIndex = 4,
     }, content)
 
+    local headerBar = new("Frame", {
+        Name = "HeaderBar",
+        BackgroundColor3 = Theme.Accent,
+        BorderSizePixel = 0,
+        AnchorPoint = Vector2.new(0, 0.5),
+        Position = UDim2.new(0, 16, 0, 27),
+        Size = UDim2.new(0, 3, 0, 18),
+        ZIndex = 5,
+    }, contentHeader)
+    corner(headerBar, 2)
+    bgRole(headerBar, "accent")
+    addGradient(headerBar, "accent2", "accentDark", 90, "accent")
+
     local headerIcon = new("ImageLabel", {
         Name = "HeaderIcon",
         BackgroundTransparency = 1,
         Image = "",
         ImageColor3 = Theme.AccentBright,
-        Position = UDim2.new(0, 18, 0, 18),
-        Size = UDim2.new(0, 18, 0, 18),
+        AnchorPoint = Vector2.new(0, 0.5),
+        Position = UDim2.new(0, 27, 0, 27),
+        Size = UDim2.new(0, 16, 0, 16),
         Visible = false,
         ZIndex = 5,
     }, contentHeader)
@@ -1550,14 +1653,14 @@ function Library:MakeWindow(config)
         Name = "HeaderTitle",
         BackgroundTransparency = 1,
         Text = "",
-        TextSize = 16,
+        TextSize = 17,
         TextColor3 = Theme.Text,
         TextXAlignment = Enum.TextXAlignment.Left,
         TextTruncate = Enum.TextTruncate.AtEnd,
-        Position = UDim2.new(0, 44, 0, 16),
-        Size = UDim2.new(1, -240, 0, 22),
+        Position = UDim2.new(0, 27, 0, 15),
+        Size = UDim2.new(1, -240, 0, 24),
         ZIndex = 5,
-    }, contentHeader, W_SEMIBOLD)
+    }, contentHeader, W_BOLD)
     fgRole(headerTitle, "text")
     headerTitle:SetAttribute("VFg", "text")
 
@@ -1578,13 +1681,19 @@ function Library:MakeWindow(config)
     local headerDivider = new("Frame", {
         Name = "HeaderDivider",
         BackgroundColor3 = Theme.StrokeSoft,
-        BackgroundTransparency = 0.45,
+        BackgroundTransparency = 0,
         BorderSizePixel = 0,
         Position = UDim2.new(0, 16, 0, 53),
         Size = UDim2.new(1, -32, 0, 1),
         ZIndex = 4,
     }, contentHeader)
     bgRole(headerDivider, "strokeSoft")
+    local headerDividerGrad = addGradient(headerDivider, "strokeSoft", "strokeSoft", 0, "strokeSoft")
+    headerDividerGrad.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 0.6),
+        NumberSequenceKeypoint.new(0.5, 0.25),
+        NumberSequenceKeypoint.new(1, 0.85),
+    })
 
     local pages = new("Frame", {
         Name = "Pages",
@@ -1690,10 +1799,10 @@ function Library:MakeWindow(config)
             win._headerIcon.Image = tabObj._icon
             win._headerIcon.Visible = true
             win._headerIcon.ImageColor3 = Theme.AccentBright
-            win._headerTitle.Position = UDim2.new(0, 44, 0, 16)
+            win._headerTitle.Position = UDim2.new(0, 49, 0, 15)
         else
             win._headerIcon.Visible = false
-            win._headerTitle.Position = UDim2.new(0, 20, 0, 16)
+            win._headerTitle.Position = UDim2.new(0, 27, 0, 15)
         end
         win:_refreshCount()
     end
@@ -1796,7 +1905,15 @@ function Library:MakeWindow(config)
     paletteBtn.Activated:Connect(function()
         openThemePopup(win)
     end)
+    searchBtn.Activated:Connect(function()
+        pcall(function()
+            searchBox:CaptureFocus()
+        end)
+    end)
     minimizeBtn.Activated:Connect(function()
+        win:Hide()
+    end)
+    closeBtn.Activated:Connect(function()
         win:Hide()
     end)
     pill.Activated:Connect(function()
@@ -1882,13 +1999,14 @@ function Window:MakeTab(config)
         CanvasSize = UDim2.new(0, 0, 0, 0),
         AutomaticCanvasSize = Enum.AutomaticSize.Y,
         ScrollingDirection = Enum.ScrollingDirection.Y,
-        ScrollBarThickness = 4,
-        ScrollBarImageColor3 = Theme.Stroke,
-        ScrollBarImageTransparency = 0.2,
+        ScrollBarThickness = 5,
+        ScrollBarImageColor3 = Theme.Accent,
+        ScrollBarImageTransparency = 0.15,
         ElasticBehavior = Enum.ElasticBehavior.Never,
         Visible = false,
         ZIndex = 5,
     }, self._pages)
+    page:SetAttribute("VScroll", "accent")
     new("UIListLayout", {
         Padding = UDim.new(0, 8),
         SortOrder = Enum.SortOrder.LayoutOrder,
@@ -1896,34 +2014,39 @@ function Window:MakeTab(config)
         HorizontalAlignment = Enum.HorizontalAlignment.Left,
     }, page)
     new("UIPadding", {
-        PaddingLeft = UDim.new(0, 16),
-        PaddingRight = UDim.new(0, 12),
-        PaddingTop = UDim.new(0, 10),
-        PaddingBottom = UDim.new(0, 16),
+        PaddingLeft = UDim.new(0, 18),
+        PaddingRight = UDim.new(0, 14),
+        PaddingTop = UDim.new(0, 12),
+        PaddingBottom = UDim.new(0, 18),
     }, page)
 
     local btn = new("TextButton", {
         Name = "Tab",
         BackgroundColor3 = Theme.Surface,
-        BackgroundTransparency = 1,
+        BackgroundTransparency = 0,
         AutoButtonColor = false,
         BorderSizePixel = 0,
         Text = "",
-        Size = UDim2.new(1, 0, 0, 36),
+        Size = UDim2.new(1, 0, 0, 38),
         LayoutOrder = order,
+        ClipsDescendants = true,
         ZIndex = 6,
     }, self._tabList)
-    corner(btn, 9)
+    corner(btn, 11)
+    bgRole(btn, "surface")
+    local btnStroke = addStroke(btn, "strokeSoft", 1, 0.55)
+    local btnGradient = addGradient(btn, "accent2", "accentDark", 0, "accent")
+    btnGradient.Enabled = false
 
     local indicator = new("Frame", {
         Name = "Indicator",
-        BackgroundColor3 = Theme.Accent,
+        BackgroundColor3 = Theme.White,
         BorderSizePixel = 0,
         AnchorPoint = Vector2.new(0, 0.5),
         Position = UDim2.new(0, 0, 0.5, 0),
-        Size = UDim2.new(0, 3, 0, 16),
+        Size = UDim2.new(0, 4, 0, 18),
         Visible = false,
-        ZIndex = 2,
+        ZIndex = 9,
     }, btn)
     corner(indicator, 2)
 
@@ -1963,7 +2086,7 @@ function Window:MakeTab(config)
         Position = UDim2.new(0, 38, 0, 0),
         Size = UDim2.new(1, -46, 1, 0),
         ZIndex = 7,
-    }, btn, W_MED)
+    }, btn, W_SEMIBOLD)
 
     local tabObj = setmetatable({
         _window = self,
@@ -1975,6 +2098,8 @@ function Window:MakeTab(config)
         _iconLabel = iconLabel,
         _fallbackDot = fallbackDot,
         _label = label,
+        _gradient = btnGradient,
+        _stroke = btnStroke,
         _order = 0,
         _active = false,
         _hover = false,
@@ -1984,23 +2109,25 @@ function Window:MakeTab(config)
         local active = self._active
         local hover = self._hover
         self._indicator.Visible = active
-        self._indicator.BackgroundColor3 = Theme.Accent
+        self._indicator.BackgroundColor3 = Theme.White
         if active then
             self._button.BackgroundTransparency = 0
-            self._button.BackgroundColor3 = Theme.Surface2
-            self._label.TextColor3 = Theme.Text
-            self._iconLabel.ImageColor3 = Theme.AccentBright
-            self._fallbackDot.BackgroundColor3 = Theme.AccentBright
+            self._button.BackgroundColor3 = Theme.Accent
+            self._gradient.Enabled = true
+            self._label.TextColor3 = Theme.White
+            self._iconLabel.ImageColor3 = Theme.White
+            self._fallbackDot.BackgroundColor3 = Theme.White
+            self._stroke.Color = Theme.AccentBright
+            self._stroke.Transparency = 0.45
         else
-            if not self._button.Visible then
-                self._button.BackgroundTransparency = 1
-            else
-                self._button.BackgroundTransparency = hover and 0.35 or 1
-            end
-            self._button.BackgroundColor3 = Theme.Surface2
+            self._gradient.Enabled = false
+            self._button.BackgroundTransparency = 0
+            self._button.BackgroundColor3 = hover and Theme.Surface2 or Theme.Surface
             self._label.TextColor3 = hover and Theme.Text or Theme.TextDim
             self._iconLabel.ImageColor3 = hover and Theme.TextDim or Theme.TextMuted
             self._fallbackDot.BackgroundColor3 = hover and Theme.TextDim or Theme.TextMuted
+            self._stroke.Color = Theme.StrokeSoft
+            self._stroke.Transparency = hover and 0.3 or 0.55
         end
     end
 
@@ -2645,13 +2772,21 @@ local function openThemePopupImpl(win)
     local btn = win._paletteBtn
     local absPos = btn and btn.AbsolutePosition or Vector2.new(0, 0)
     local absSize = btn and btn.AbsoluteSize or Vector2.new(28, 28)
+    local ovPos = overlay.AbsolutePosition
+    local ovSize = overlay.AbsoluteSize
     local vp = viewportSize()
-    local px = math.clamp(absPos.X + absSize.X - popW, 8, math.max(8, vp.X - popW - 8))
+    local viewW = (ovSize and ovSize.X > 1) and ovSize.X or vp.X
+    local viewH = (ovSize and ovSize.Y > 1) and ovSize.Y or vp.Y
+    local minX = ovPos.X + 8
+    local maxX = ovPos.X + viewW - popW - 8
+    local minY = ovPos.Y + 8
+    local maxY = ovPos.Y + viewH - popH - 8
+    local px = math.clamp(absPos.X + absSize.X - popW, minX, math.max(minX, maxX))
     local py = absPos.Y + absSize.Y + 8
-    if py + popH > vp.Y - 8 then
-        py = math.max(8, vp.Y - popH - 8)
+    if py + popH > maxY then
+        py = math.max(minY, maxY)
     end
-    panel.Position = UDim2.fromOffset(px, py)
+    panel.Position = UDim2.fromOffset(px - ovPos.X, py - ovPos.Y)
 
     local header = mkText({
         Name = "Title",
@@ -2746,19 +2881,11 @@ local function openThemePopupImpl(win)
             Size = UDim2.new(1, -64, 1, 0),
             ZIndex = 24,
         }, row, W_MED)
-        local check = mkText({
-            Name = "Check",
-            BackgroundTransparency = 1,
-            Text = "\u{2713}",
-            TextSize = 12,
-            TextColor3 = Theme.AccentBright,
-            TextXAlignment = Enum.TextXAlignment.Right,
-            AnchorPoint = Vector2.new(1, 0.5),
-            Position = UDim2.new(1, -10, 0.5, 0),
-            Size = UDim2.new(0, 16, 0, 16),
-            Visible = false,
-            ZIndex = 24,
-        }, row, W_BOLD)
+        local check = makeChevron(row, Theme.AccentBright, 12, 10, 2, false, 22)
+        check.Name = "Check"
+        check.AnchorPoint = Vector2.new(1, 0.5)
+        check.Position = UDim2.new(1, -10, 0.5, 0)
+        check.Visible = false
         local swatch = t.Accent
         local entry = { name = t.Name, swatch = swatch, btn = row, label = label, check = check, dot = dot }
         entries[#entries + 1] = entry
@@ -3290,9 +3417,9 @@ local function makeCard(parent, height, className)
         Size = UDim2.new(1, 0, 0, height),
         ZIndex = 6,
     }, parent)
-    corner(row, 10)
+    corner(row, 12)
     bgRole(row, "surface")
-    addStroke(row, "strokeSoft", 1, 0.45)
+    addStroke(row, "strokeSoft", 1, 0.5)
     return row
 end
 
@@ -3378,7 +3505,7 @@ function Tab:AddSection(title)
         Name = "Section",
         BackgroundTransparency = 1,
         BorderSizePixel = 0,
-        Size = UDim2.new(1, 0, 0, 28),
+        Size = UDim2.new(1, 0, 0, 30),
         LayoutOrder = self._order,
         ZIndex = 6,
     }, self._page)
@@ -3387,24 +3514,25 @@ function Tab:AddSection(title)
         BackgroundColor3 = Theme.Accent,
         BorderSizePixel = 0,
         AnchorPoint = Vector2.new(0, 0.5),
-        Position = UDim2.new(0, 2, 0.68, 0),
-        Size = UDim2.new(0, 3, 0, 12),
+        Position = UDim2.new(0, 2, 0.5, 0),
+        Size = UDim2.new(0, 3, 0, 15),
         ZIndex = 7,
     }, section)
     corner(bar, 2)
     bgRole(bar, "accent")
+    addGradient(bar, "accent2", "accentDark", 90, "accent")
     local lbl = mkText({
         Name = "Title",
         BackgroundTransparency = 1,
         Text = tostring(title or ""),
-        TextSize = 11,
-        TextColor3 = Theme.TextDim,
+        TextSize = 13,
+        TextColor3 = Theme.Text,
         TextXAlignment = Enum.TextXAlignment.Left,
         Position = UDim2.new(0, 12, 0, 0),
         Size = UDim2.new(1, -12, 1, 0),
         ZIndex = 7,
-    }, section, W_SEMIBOLD)
-    fgRole(lbl, "textDim")
+    }, section, W_BOLD)
+    fgRole(lbl, "text")
     return section
 end
 
@@ -3416,12 +3544,27 @@ function Tab:AddParagraph(title, desc)
         title = title.Title or title.Name or ""
     end
     local PAD = 14
-    local TEXT_W = WIN_W - SIDEBAR_W - 16 - 12 - PAD * 2
+    local BAR_SPACE = 10
+    local TEXT_X = PAD + BAR_SPACE
+    local TEXT_W = WIN_W - SIDEBAR_W - 16 - 12 - TEXT_X - PAD
     local titleText = tostring(title or "")
     local descText = tostring(desc or "")
 
     local row = makeCard(self._page, 58, "Frame")
     row.LayoutOrder = 0
+
+    -- Teal notice accent bar (matches the reference notice card).
+    local accentBar = new("Frame", {
+        Name = "Accent",
+        BackgroundColor3 = Theme.Success,
+        BorderSizePixel = 0,
+        AnchorPoint = Vector2.new(0, 0.5),
+        Position = UDim2.new(0, 8, 0.5, 0),
+        Size = UDim2.new(0, 3, 1, -20),
+        ZIndex = 8,
+    }, row)
+    corner(accentBar, 2)
+    bgRole(accentBar, "success")
 
     local titleLabel = mkText({
         Name = "Title",
@@ -3431,8 +3574,8 @@ function Tab:AddParagraph(title, desc)
         TextColor3 = Theme.Text,
         TextXAlignment = Enum.TextXAlignment.Left,
         TextWrapped = true,
-        Position = UDim2.new(0, PAD, 0, 10),
-        Size = UDim2.new(1, -PAD * 2, 0, 18),
+        Position = UDim2.new(0, TEXT_X, 0, 10),
+        Size = UDim2.new(1, -(TEXT_X + PAD), 0, 18),
         ZIndex = 7,
     }, row, W_SEMIBOLD)
     fgRole(titleLabel, "text")
@@ -3447,8 +3590,8 @@ function Tab:AddParagraph(title, desc)
         TextXAlignment = Enum.TextXAlignment.Left,
         TextYAlignment = Enum.TextYAlignment.Top,
         TextWrapped = true,
-        Position = UDim2.new(0, PAD, 0, 32),
-        Size = UDim2.new(1, -PAD * 2, 0, 16),
+        Position = UDim2.new(0, TEXT_X, 0, 32),
+        Size = UDim2.new(1, -(TEXT_X + PAD), 0, 16),
         ZIndex = 7,
     }, row, W_MED)
     fgRole(descLabel, "textDim")
@@ -3457,9 +3600,9 @@ function Tab:AddParagraph(title, desc)
     local function relayout()
         local th = math.max(18, measureTextHeight(titleLabel.Text, 13, TEXT_W))
         local dh = measureTextHeight(descLabel.Text, 11, TEXT_W)
-        titleLabel.Size = UDim2.new(1, -PAD * 2, 0, th)
-        descLabel.Position = UDim2.new(0, PAD, 0, 10 + th + 5)
-        descLabel.Size = UDim2.new(1, -PAD * 2, 0, math.max(dh, 14))
+        titleLabel.Size = UDim2.new(1, -(TEXT_X + PAD), 0, th)
+        descLabel.Position = UDim2.new(0, TEXT_X, 0, 10 + th + 5)
+        descLabel.Size = UDim2.new(1, -(TEXT_X + PAD), 0, math.max(dh, 14))
         row.Size = UDim2.new(1, 0, 0, 10 + th + 5 + math.max(dh, 14) + 12)
     end
     relayout()
@@ -3508,8 +3651,8 @@ function Tab:AddToggle(config)
         BorderSizePixel = 0,
         Text = "",
         AnchorPoint = Vector2.new(1, 0.5),
-        Position = UDim2.new(1, -70, 0.5, 0),
-        Size = UDim2.new(0, 44, 0, 22),
+        Position = UDim2.new(1, -68, 0.5, 0),
+        Size = UDim2.new(0, 34, 0, 22),
         ZIndex = 8,
     }, row)
     corner(kbChip, 6)
@@ -3518,8 +3661,8 @@ function Tab:AddToggle(config)
     local kbLabel = mkText({
         Name = "Key",
         BackgroundTransparency = 1,
-        Text = "\u{2014}",
-        TextSize = 9,
+        Text = "+",
+        TextSize = 11,
         TextColor3 = Theme.TextMuted,
         Size = UDim2.new(1, 0, 1, 0),
         ZIndex = 9,
@@ -3535,9 +3678,10 @@ function Tab:AddToggle(config)
         ZIndex = 8,
     }, row)
     corner(track, 12)
+    addStroke(track, "strokeSoft", 1, 0.45)
     local knob = new("Frame", {
         Name = "Knob",
-        BackgroundColor3 = Theme.TextMuted,
+        BackgroundColor3 = Theme.White,
         BorderSizePixel = 0,
         AnchorPoint = Vector2.new(0, 0.5),
         Position = UDim2.new(0, 3, 0.5, 0),
@@ -3551,7 +3695,7 @@ function Tab:AddToggle(config)
     local function paint(animate)
         local goalTrack = state and Theme.Accent or Theme.TrackOff
         local goalKnobPos = state and UDim2.new(0, 23, 0.5, 0) or UDim2.new(0, 3, 0.5, 0)
-        local goalKnobColor = state and Theme.White or Theme.TextMuted
+        local goalKnobColor = state and Theme.White or Theme.Knob
         if animate then
             tween(track, FAST, { BackgroundColor3 = goalTrack })
             tween(knob, FAST, { Position = goalKnobPos, BackgroundColor3 = goalKnobColor })
@@ -3593,7 +3737,7 @@ function Tab:AddToggle(config)
             kbStroke.Color = Theme.Stroke
             kbStroke.Transparency = 0.35
         else
-            kbLabel.Text = "\u{2014}"
+            kbLabel.Text = "+"
             kbLabel.TextColor3 = Theme.TextMuted
             kbStroke.Color = Theme.StrokeSoft
             kbStroke.Transparency = 0.4
@@ -3713,27 +3857,27 @@ function Tab:AddButton(config)
 
     local nameLabel, descLabel, applyDesc = makeRowLabels(row, name, desc, 46, 46)
 
-    local chevron = mkText({
-        Name = "Chevron",
-        BackgroundTransparency = 1,
-        Text = "\u{203A}",
-        TextSize = 20,
-        TextColor3 = Theme.TextMuted,
-        TextXAlignment = Enum.TextXAlignment.Center,
-        TextYAlignment = Enum.TextYAlignment.Center,
-        AnchorPoint = Vector2.new(1, 0.5),
-        Position = UDim2.new(1, -14, 0.5, -1),
-        Size = UDim2.new(0, 18, 0, 22),
-        ZIndex = 8,
-    }, row, W_BOLD)
+    local chevron = makeChevron(row, Theme.TextMuted, 8, 12, 2, false, 8)
+    chevron.AnchorPoint = Vector2.new(1, 0.5)
+    chevron.Position = UDim2.new(1, -14, 0.5, 0)
+
+    local function paintButtonChevron(color)
+        for _, ch in ipairs(chevron:GetChildren()) do
+            if ch:IsA("Frame") then
+                ch.BackgroundColor3 = color
+            end
+        end
+    end
 
     row.MouseEnter:Connect(function()
         tween(row, FAST, { BackgroundColor3 = Theme.Surface2 })
-        tween(chevron, FAST, { TextColor3 = Theme.AccentBright, Position = UDim2.new(1, -10, 0.5, -1) })
+        paintButtonChevron(Theme.AccentBright)
+        tween(chevron, FAST, { Position = UDim2.new(1, -10, 0.5, 0) })
     end)
     row.MouseLeave:Connect(function()
         tween(row, FAST, { BackgroundColor3 = Theme.Surface })
-        tween(chevron, FAST, { TextColor3 = Theme.TextMuted, Position = UDim2.new(1, -14, 0.5, -1) })
+        paintButtonChevron(Theme.TextMuted)
+        tween(chevron, FAST, { Position = UDim2.new(1, -14, 0.5, 0) })
     end)
 
     row.Activated:Connect(function()
@@ -3779,16 +3923,16 @@ function Tab:AddTextBox(config)
 
     local boxWrap = new("Frame", {
         Name = "InputWrap",
-        BackgroundColor3 = Theme.Surface2,
+        BackgroundColor3 = Theme.TrackOff,
         BorderSizePixel = 0,
         AnchorPoint = Vector2.new(1, 0.5),
         Position = UDim2.new(1, -12, 0.5, 0),
         Size = UDim2.new(0, 198, 0, 32),
         ZIndex = 7,
     }, row)
-    corner(boxWrap, 8)
-    bgRole(boxWrap, "surface2")
-    local boxStroke = addStroke(boxWrap, "strokeSoft", 1, 0.3)
+    corner(boxWrap, 9)
+    bgRole(boxWrap, "track")
+    local boxStroke = addStroke(boxWrap, "strokeSoft", 1, 0.45)
 
     local box = new("TextBox", {
         Name = "Input",
@@ -3915,16 +4059,16 @@ function Tab:AddDropdown(config)
 
     local selector = new("Frame", {
         Name = "Selector",
-        BackgroundColor3 = Theme.Surface2,
+        BackgroundColor3 = Theme.TrackOff,
         BorderSizePixel = 0,
         AnchorPoint = Vector2.new(1, 0.5),
         Position = UDim2.new(1, -12, 0.5, 0),
         Size = UDim2.new(0, 196, 0, 30),
         ZIndex = 8,
     }, row)
-    corner(selector, 8)
-    bgRole(selector, "surface2")
-    local selectorStroke = addStroke(selector, "strokeSoft", 1, 0.35)
+    corner(selector, 9)
+    bgRole(selector, "track")
+    local selectorStroke = addStroke(selector, "strokeSoft", 1, 0.45)
 
     local valueLabel = mkText({
         Name = "Value",
@@ -3939,17 +4083,9 @@ function Tab:AddDropdown(config)
         ZIndex = 9,
     }, selector, W_MED)
 
-    local chevron = mkText({
-        Name = "Chevron",
-        BackgroundTransparency = 1,
-        Text = "\u{25BE}",
-        TextSize = 11,
-        TextColor3 = Theme.TextMuted,
-        TextXAlignment = Enum.TextXAlignment.Center,
-        Position = UDim2.new(1, -26, 0, 0),
-        Size = UDim2.new(0, 18, 1, 0),
-        ZIndex = 9,
-    }, selector, W_BOLD)
+    local chevron = makeChevron(selector, Theme.TextMuted, 10, 8, 2, true, 9)
+    chevron.AnchorPoint = Vector2.new(1, 0.5)
+    chevron.Position = UDim2.new(1, -11, 0.5, 0)
 
     local currentValue = nil
     local selectedSet = {}
@@ -4137,17 +4273,27 @@ function Tab:AddDropdown(config)
         end
 
         local function positionPopup(popupH)
+            -- Selector.AbsolutePosition is in screen space; popupFrame.Position is
+            -- relative to the overlay ScreenGui, so convert through its origin.
+            local ovPos = overlay.AbsolutePosition
+            local ovSize = overlay.AbsoluteSize
             local vp = viewportSize()
+            local viewW = (ovSize and ovSize.X > 1) and ovSize.X or vp.X
+            local viewH = (ovSize and ovSize.Y > 1) and ovSize.Y or vp.Y
             popupFrame.Size = UDim2.new(0, popupWidth, 0, popupH)
             local absPos = selector.AbsolutePosition
             local absSize = selector.AbsoluteSize
-            local px = math.clamp(absPos.X + absSize.X - popupWidth, 8, math.max(8, vp.X - popupWidth - 8))
+            local minX = ovPos.X + 8
+            local maxX = ovPos.X + viewW - popupWidth - 8
+            local minY = ovPos.Y + 8
+            local maxY = ovPos.Y + viewH - popupH - 8
+            local px = math.clamp(absPos.X + absSize.X - popupWidth, minX, math.max(minX, maxX))
             local py = absPos.Y + absSize.Y + 4
-            if py + popupH > vp.Y - 8 then
+            if py + popupH > maxY then
                 py = absPos.Y - popupH - 4
             end
-            py = math.clamp(py, 8, math.max(8, vp.Y - popupH - 8))
-            popupFrame.Position = UDim2.fromOffset(px, py)
+            py = math.clamp(py, minY, math.max(minY, maxY))
+            popupFrame.Position = UDim2.fromOffset(px - ovPos.X, py - ovPos.Y)
         end
 
         local function refreshPopupSize()
@@ -4213,16 +4359,36 @@ function Tab:AddDropdown(config)
                 }, optionBtn)
                 corner(check, 4)
                 local checkStroke = addStroke(check, "stroke", 1, 0.2)
-                local checkMark = mkText({
+                local checkMark = new("Frame", {
                     Name = "Mark",
                     BackgroundTransparency = 1,
-                    Text = "\u{2713}",
-                    TextSize = 10,
-                    TextColor3 = Theme.White,
+                    BorderSizePixel = 0,
                     Size = UDim2.new(1, 0, 1, 0),
                     ZIndex = 15,
                     Visible = false,
-                }, check, W_BOLD)
+                }, check)
+                local markShort = new("Frame", {
+                    Name = "MarkShort",
+                    BackgroundColor3 = Theme.White,
+                    BorderSizePixel = 0,
+                    AnchorPoint = Vector2.new(0.5, 0.5),
+                    Position = UDim2.new(0.5, -3, 0.5, 2),
+                    Size = UDim2.new(0, 2, 0, 5),
+                    Rotation = -45,
+                    ZIndex = 16,
+                }, checkMark)
+                corner(markShort, 1)
+                local markLong = new("Frame", {
+                    Name = "MarkLong",
+                    BackgroundColor3 = Theme.White,
+                    BorderSizePixel = 0,
+                    AnchorPoint = Vector2.new(0.5, 0.5),
+                    Position = UDim2.new(0.5, 2, 0.5, -1),
+                    Size = UDim2.new(0, 2, 0, 9),
+                    Rotation = 45,
+                    ZIndex = 16,
+                }, checkMark)
+                corner(markLong, 1)
                 entry.check = check
                 entry.checkStroke = checkStroke
                 entry.checkMark = checkMark
@@ -4502,7 +4668,7 @@ function Tab:AddSlider(config)
 
     local trackBar = new("Frame", {
         Name = "Track",
-        BackgroundColor3 = Theme.Surface2,
+        BackgroundColor3 = Theme.TrackOff,
         BorderSizePixel = 0,
         AnchorPoint = Vector2.new(0, 0.5),
         Position = UDim2.new(0, 0, 0.5, 0),
@@ -4510,7 +4676,7 @@ function Tab:AddSlider(config)
         ZIndex = 7,
     }, trackArea)
     corner(trackBar, 3)
-    bgRole(trackBar, "surface2")
+    bgRole(trackBar, "track")
     addStroke(trackBar, "strokeSoft", 1, 0.5)
 
     local fill = new("Frame", {
@@ -4635,7 +4801,7 @@ function Tab:AddSlider(config)
         tween(trackBar, FAST, { BackgroundColor3 = Theme.Elevated })
     end)
     hit.MouseLeave:Connect(function()
-        tween(trackBar, FAST, { BackgroundColor3 = Theme.Surface2 })
+        tween(trackBar, FAST, { BackgroundColor3 = Theme.TrackOff })
     end)
 
     table.insert(win._themeHooks, function()

@@ -592,6 +592,26 @@ VantaBring = {
     questAt = 0,
 }
 
+-- Each loadstring chunk gets its own environment for bare globals, so the
+-- loader's `_B = arg` only lives in the loader chunk's env. Check every place
+-- the toggle state can land: this chunk's `_B`, the shared `_G._B` the loader
+-- mirrors, and the shared `getgenv().VantaBringMobs` flag.
+VantaBringEnabled = function()
+    if _B then
+        return true
+    end
+    if _G._B then
+        return true
+    end
+    local ok, genv = pcall(getgenv)
+    if ok and type(genv) == "table" then
+        if genv.VantaBringMobs == true or genv._B == true then
+            return true
+        end
+    end
+    return false
+end
+
 -- Adds a mob name plus singular/plural variants so quest text such as
 -- "Defeat 8 Ice Cream Commanders (3/8)" matches the "Ice Cream Commander"
 -- enemies in workspace.Enemies.
@@ -722,7 +742,7 @@ VantaBringLoop = function()
         local rs = game:GetService("RunService")
         while VantaCoreOwned() do
             state.running = true
-            if not _B then
+            if not VantaBringEnabled() then
                 state.anchor = nil
                 state.anchorName = nil
                 state.names = nil
@@ -806,7 +826,7 @@ VantaBringLoop = function()
 end
 
 BringEnemy = function(target)
-    if not _B or typeof(target) ~= "Instance" or not target.Parent then
+    if not VantaBringEnabled() or typeof(target) ~= "Instance" or not target.Parent then
         return
     end
     local hum = target:FindFirstChildOfClass("Humanoid")
