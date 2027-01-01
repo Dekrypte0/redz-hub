@@ -2055,7 +2055,9 @@ function Window:NewMinimizer(config)
     if keyCode then
         win._toggleKey = keyCode
         local conn = UserInputService.InputBegan:Connect(function(input, gameProcessed)
-            if gameProcessed or win._destroyed then
+            -- Keybinds can be marked gameProcessed by the game's own action
+            -- bindings (Blox Fruits binds LeftControl), so only skip on focus loss.
+            if win._destroyed then
                 return
             end
             if input.KeyCode == keyCode then

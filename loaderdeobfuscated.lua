@@ -15,7 +15,7 @@ do
     })
 
     v:NewMinimizer({KeyCode = Enum.KeyCode.LeftControl}):CreateMobileMinimizer({
-        Image = "rbxassetid://132684424743910",
+        Image = "", -- Vanta glyph fallback (old REDZ logo asset removed)
         BackgroundColor3 = Color3.fromRGB(25, 25, 25),
     })
 
@@ -4186,10 +4186,13 @@ do
         end
 
         vantaMacroUIS.InputBegan:Connect(function(input, gameProcessed)
-            if gameProcessed then
+            -- Blox Fruits binds Z/X/C/V/F through ContextActionService, so real
+            -- skill presses arrive with gameProcessed == true. Only a focused
+            -- text box should block recording / hotkeys.
+            if input.UserInputType ~= Enum.UserInputType.Keyboard then
                 return
             end
-            if input.UserInputType ~= Enum.UserInputType.Keyboard then
+            if vantaMacroUIS:GetFocusedTextBox() then
                 return
             end
             local keyName = input.KeyCode.Name
@@ -5842,9 +5845,16 @@ task.spawn(function()
             local okAdv, adv = pcall(function()
                 return comm:InvokeServer("GetFruits", true)
             end)
+            -- The server handler throws "table index is nil" when the flag arg
+            -- is omitted, so pass false explicitly to request the normal stock.
             local okNorm, norm = pcall(function()
-                return comm:InvokeServer("GetFruits")
+                return comm:InvokeServer("GetFruits", false)
             end)
+            if not okNorm then
+                okNorm, norm = pcall(function()
+                    return comm:InvokeServer("GetFruits")
+                end)
+            end
             if not okAdv or not okNorm then
                 return
             end
