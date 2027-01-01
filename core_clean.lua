@@ -362,7 +362,7 @@ Attack.Kill = function(arg, arg2)
 
         local position = arg:GetAttribute("Locked").Position
         PosMon = position
-        BringEnemy()
+        BringEnemy(arg)
         EquipWeapon(_G.SelectWeapon)
         local tool = game.Players.LocalPlayer.Character:FindFirstChildOfClass("Tool")
         local toolTip = tool and tool:FindFirstChild("ToolTip") and tool.ToolTip or ""
@@ -399,7 +399,7 @@ Attack.Kill2 = function(arg, arg2)
 
         local position = arg:GetAttribute("Locked").Position
         PosMon = position
-        BringEnemy()
+        BringEnemy(arg)
         EquipWeapon(_G.SelectWeapon)
         local tool = game.Players.LocalPlayer.Character:FindFirstChildOfClass("Tool")
         local toolTip = tool and tool:FindFirstChild("ToolTip") and tool.ToolTip or ""
@@ -433,7 +433,7 @@ Attack.KillSea = function(arg, arg2)
 
         local position = arg:GetAttribute("Locked").Position
         PosMon = position
-        BringEnemy()
+        BringEnemy(arg)
         EquipWeapon(_G.SelectWeapon)
         local tool = game.Players.LocalPlayer.Character:FindFirstChildOfClass("Tool")
         local toolTip = tool and tool:FindFirstChild("ToolTip") and tool.ToolTip or ""
@@ -457,7 +457,7 @@ Attack.Sword = function(arg, arg2)
 
         local position = arg:GetAttribute("Locked").Position
         PosMon = position
-        BringEnemy()
+        BringEnemy(arg)
         weaponSc("Sword")
         _tp(arg.HumanoidRootPart.CFrame * CFrame.new(0, 30, 0))
 
@@ -484,7 +484,7 @@ Attack.Mas = function(arg, arg2)
 
         local position = arg:GetAttribute("Locked").Position
         PosMon = position
-        BringEnemy()
+        BringEnemy(arg)
 
         if arg.Humanoid.Health <= HealthM then
             weaponSc("Blox Fruit")
@@ -520,7 +520,7 @@ Attack.Masgun = function(arg, arg2)
 
         local position = arg:GetAttribute("Locked").Position
         PosMon = position
-        BringEnemy()
+        BringEnemy(arg)
 
         if arg.Humanoid.Health <= HealthM then
             weaponSc("Gun")
@@ -571,120 +571,271 @@ statsSetings = function(arg, arg2)
 end
 
 -- ============================================================================
--- Vanta: original upstream Bring Mobs implementation restored from 80a1a64.
--- Intentionally the old behaviour: it only moves mobs this client owns (which
--- in practice rarely fires) and does nothing while the toggle is off.
+-- Vanta: Bring Mobs (mobs the player is doing: active quest + farm target)
+-- Blox Fruits enemies are server-owned (isnetworkowner is always false), so
+-- the old ownership gate made Bring Mobs a no-op. While the toggle is on we
+-- pin matching mobs client-side every Heartbeat:
+--   * the active quest's target mobs (GuideData Task / level quest mob / HUD
+--     "Defeat N ..." text) are brought to the player — always, whatever farm
+--     mode is running, so the player's current objective is never ignored;
+--   * auto-farm's current target (BringEnemy) adds its mob type too, and when
+--     that target is alive the ring forms around it (teleport-above combat).
+-- Nothing moves for unrelated mobs or when the toggle is off.
 -- ============================================================================
-BringEnemy = function(arg)
-    local v6 = arg
-    if not _B then
+VantaBring = {
+    anchor = nil,
+    anchorName = nil,
+    names = nil,
+    until_ = 0,
+    running = false,
+    questNames = nil,
+    questAt = 0,
+}
+
+-- Adds a mob name plus singular/plural variants so quest text such as
+-- "Defeat 8 Ice Cream Commanders (3/8)" matches the "Ice Cream Commander"
+-- enemies in workspace.Enemies.
+VantaBringAddName = function(set, name)
+    if type(set) ~= "table" or type(name) ~= "string" then
         return
     end
+    name = string.gsub(name, "%s*%(%d+%s*/%s*%d+%)%s*$", "")
+    local cap = string.match(name, "^%s*Defeat%s+%d+%s+(.-)%s*$")
+    if not cap then
+        cap = string.match(name, "^%s*Defeat%s+(.+)%s*$")
+    end
+    if cap and cap ~= "" then
+        name = cap
+    end
+    name = string.gsub(name, "^%s+", "")
+    name = string.gsub(name, "%s+$", "")
+    if name == "" then
+        return
+    end
+    local lower = string.lower(name)
+    local base = string.match(lower, "^(.-) %[lv%.") or lower
+    set[base] = true
+    set[lower] = true
+    if string.sub(base, -3) == "ies" and #base > 3 then
+        set[string.sub(base, 1, -4) .. "y"] = true
+    end
+    if string.sub(base, -2) == "es" and #base > 2 then
+        set[string.sub(base, 1, -3)] = true
+    end
+    if string.sub(base, -1) == "s" and #base > 1 then
+        set[string.sub(base, 1, -2)] = true
+    else
+        set[base .. "s"] = true
+    end
+end
 
-    if not v6 then
-        local character3 = plr.Character
-        local humanoidRootPart2 = character3 and plr.Character:FindFirstChild("HumanoidRootPart")
-        if not humanoidRootPart2 then
-            return
+VantaBringIsMatch = function(set, enemyName)
+    if type(set) ~= "table" or type(enemyName) ~= "string" then
+        return false
+    end
+    local lower = string.lower(enemyName)
+    local base = string.match(lower, "^(.-) %[lv%.") or lower
+    return set[lower] == true or set[base] == true
+end
+
+VantaQuestTargets = function()
+    local set = {}
+    -- 1) GuideData quest payload when the game has filled it in.
+    if type(ActiveQuestData) == "function" then
+        local ok, q = pcall(ActiveQuestData)
+        if ok and type(q) == "table" and type(q.Info) == "table" then
+            if type(q.Info.Task) == "table" then
+                for k in pairs(q.Info.Task) do
+                    VantaBringAddName(set, tostring(k))
+                end
+            end
+            if type(q.Info.Name) == "string" then
+                VantaBringAddName(set, q.Info.Name)
+            end
         end
-        local huge = math.huge
-
-        for i, child in ipairs(workspace.Enemies:GetChildren()) do
-            local humanoid = child:FindFirstChildOfClass("Humanoid")
-            local humanoidRootPart3 = child:FindFirstChild("HumanoidRootPart")
-
-            if humanoid and humanoidRootPart3 and humanoid.Health > 0 then
-                local magnitude = (humanoidRootPart3.Position - humanoidRootPart2.Position).Magnitude
-
-                if magnitude < huge then
-                    huge = magnitude
-                    v6 = child
+    end
+    -- 2) Level quest mob used by Auto Farm Level, only while that quest is
+    --    actually the tracked quest.
+    if type(QuestNeta) == "function" and type(CheckHasQuest) == "function" then
+        local ok, qn = pcall(QuestNeta)
+        if ok and type(qn) == "table" then
+            local mob = qn[5] or qn[1]
+            if type(mob) == "string" and mob ~= "" then
+                local okc, has = pcall(CheckHasQuest, mob)
+                if okc and has then
+                    VantaBringAddName(set, mob)
                 end
             end
         end
-
-        if not v6 then
-            return
+    end
+    -- 3) HUD quest text, e.g. "Defeat 8 Ice Cream Commanders (3/8)".
+    if type(QuestUIText) == "function" then
+        local ok, text = pcall(QuestUIText)
+        if ok and type(text) == "string" and text ~= "" then
+            VantaBringAddName(set, text)
         end
     end
+    return set
+end
 
-    local flag4 = false
-
-    Mobs = function(arg2)
-        local humanoid = arg2:FindFirstChildOfClass("Humanoid")
-        local humanoidRootPart2 = arg2:FindFirstChild("HumanoidRootPart")
-        local flag5 = humanoid and humanoidRootPart2 and humanoid.Health > 0
-        return flag5, humanoidRootPart2, humanoid
+VantaBringApply = function(anchorRoot, nameSet, radius)
+    local enemies = workspace:FindFirstChild("Enemies")
+    if not enemies or not anchorRoot or not anchorRoot.Parent or type(nameSet) ~= "table" then
+        return 0
     end
-
-    Network = function(arg2)
-        if isnetworkowner then
-            return isnetworkowner(arg2)
-        end
-        local flag5 = arg2.ReceiveAge == 0
-
-        if flag5 then
-            if arg2.Anchored then
-                flag5 = false
-            else
-                flag5 = true
+    local anchorPos = anchorRoot.Position
+    local r2 = radius * radius
+    local idx = 0
+    for _, child in ipairs(enemies:GetChildren()) do
+        local hum = child:FindFirstChildOfClass("Humanoid")
+        local root = child:FindFirstChild("HumanoidRootPart")
+        if hum and root and root ~= anchorRoot and hum.Health > 0
+            and child:GetAttribute("EscapeKey") == nil
+            and VantaBringIsMatch(nameSet, child.Name) then
+            local pos = root.Position
+            local dx, dy, dz = pos.X - anchorPos.X, pos.Y - anchorPos.Y, pos.Z - anchorPos.Z
+            if dx * dx + dy * dy + dz * dz <= r2 then
+                idx = idx + 1
+                local angle = idx * 2.399963229728653
+                local ring = 2.5 + (idx % 3) * 1.6
+                local target = anchorPos + Vector3.new(math.cos(angle) * ring, 0, math.sin(angle) * ring)
+                pcall(function()
+                    root.CFrame = CFrame.new(target)
+                    root.AssemblyLinearVelocity = Vector3.zero
+                    root.Velocity = Vector3.zero
+                end)
             end
         end
-
-        if flag5 then
-            flag5 = arg2.Velocity.Magnitude > 0
-        end
-
-        return flag5
     end
+    return idx
+end
 
+VantaBringLoop = function()
+    -- Capture this core's state table so a loop left over from an older core
+    -- (hot reload) only ever touches its own stale table while it winds down.
+    local state = VantaBring
+    if state.running then
+        return
+    end
+    state.running = true
+    task.spawn(function()
+        local rs = game:GetService("RunService")
+        while VantaCoreOwned() do
+            state.running = true
+            if not _B then
+                state.anchor = nil
+                state.anchorName = nil
+                state.names = nil
+                state.until_ = 0
+                state.questNames = nil
+                state.questAt = 0
+                task.wait(0.2)
+            else
+                rs.Heartbeat:Wait()
+                pcall(function()
+                    if not VantaCoreOwned() then
+                        return
+                    end
+                    local radius = tonumber(getgenv().BringMobsRadius) or 3000
+                    if radius < 1 then
+                        radius = 1
+                    end
+                    local now = os.clock()
+
+                    -- Active quest objectives: refreshed on a short timer so a
+                    -- new/rolled quest is picked up quickly. This is what the
+                    -- player is "doing" (e.g. Defeat 8 Cake Guards).
+                    if state.questNames == nil or now >= state.questAt then
+                        state.questNames = VantaQuestTargets()
+                        state.questAt = now + 0.5
+                    end
+
+                    -- Current auto-farm target (if any): mobs of that type pile
+                    -- onto it (teleport-above targeting).
+                    local anchorRoot, anchorHum
+                    local anchor = state.anchor
+                    if anchor then
+                        local root = anchor:FindFirstChild("HumanoidRootPart")
+                        local hum = anchor:FindFirstChildOfClass("Humanoid")
+                        if state.until_ > now and root and hum and hum.Health > 0 and state.names then
+                            anchorRoot, anchorHum = root, hum
+                        else
+                            state.anchor = nil
+                            state.anchorName = nil
+                            state.names = nil
+                        end
+                    end
+
+                    -- Combine quest targets with the farm target's mob type so
+                    -- the player's quest mobs are always pulled, even when a
+                    -- different farm mode is hitting something else.
+                    local names = state.questNames
+                    if anchorRoot and state.names then
+                        local merged = {}
+                        if type(names) == "table" then
+                            for k in pairs(names) do
+                                merged[k] = true
+                            end
+                        end
+                        for k in pairs(state.names) do
+                            merged[k] = true
+                        end
+                        names = merged
+                    end
+                    if type(names) ~= "table" or next(names) == nil then
+                        return
+                    end
+
+                    -- Anchor the pull on the mob being farmed when there is one,
+                    -- otherwise on the player.
+                    if anchorRoot then
+                        VantaBringApply(anchorRoot, names, radius)
+                    else
+                        local char = plr.Character
+                        local root = char and char:FindFirstChild("HumanoidRootPart")
+                        local hum = char and char:FindFirstChildOfClass("Humanoid")
+                        if root and hum and hum.Health > 0 then
+                            VantaBringApply(root, names, radius)
+                        end
+                    end
+                end)
+            end
+        end
+        state.running = false
+    end)
+end
+
+BringEnemy = function(target)
+    if not _B or typeof(target) ~= "Instance" or not target.Parent then
+        return
+    end
+    local hum = target:FindFirstChildOfClass("Humanoid")
+    local root = target:FindFirstChild("HumanoidRootPart")
+    if not (hum and root and hum.Health > 0) then
+        return
+    end
+    local names = {}
+    VantaBringAddName(names, target.Name)
+    VantaBring.anchor = target
+    VantaBring.anchorName = target.Name
+    VantaBring.names = names
+    VantaBring.until_ = os.clock() + 0.9
+    local radius = tonumber(getgenv().BringMobsRadius) or 3000
+    if radius < 1 then
+        radius = 1
+    end
+    pcall(VantaBringApply, root, names, radius)
     pcall(function()
         if sethiddenproperty then
             sethiddenproperty(plr, "SimulationRadius", math.huge)
         end
-
-        local position = v6.HumanoidRootPart.Position
-        local bringRadius = getgenv().BringMobsRadius or 3000
-
-        for i, child in ipairs(workspace.Enemies:GetChildren()) do
-            if child ~= v6 then
-                local v7, v8, v9 = Mobs(child)
-
-                if v7 and child.Name == v6.Name then
-                    local magnitude = (v8.Position - position).Magnitude
-
-                    if magnitude <= bringRadius then
-                        if not v8:FindFirstChild("BodyVelocity") then
-                            local bodyVelocity = Instance.new("BodyVelocity")
-                            bodyVelocity.Name = "BodyVelocity"
-                            bodyVelocity.MaxForce = Vector3.new(1000000000, 1000000000, 1000000000)
-                            bodyVelocity.Velocity = Vector3.zero
-                            bodyVelocity.Parent = v8
-                        end
-
-                        if magnitude <= 10 then
-                            flag4 = true
-                        end
-
-                        if not flag4 and Network(v8) then
-                            v8.CFrame = CFrame.new(position)
-                        end
-
-                        v8.CanCollide = false
-                        v9.WalkSpeed = 0
-                        v9.JumpPower = 0
-                    end
-                end
-            end
-        end
-
-        if v6 and v6:FindFirstChild("HumanoidRootPart") then
-            v6.HumanoidRootPart.CanCollide = false
-            v6.Humanoid.WalkSpeed = 0
-            v6.Humanoid.JumpPower = 0
-        end
     end)
 end
+
+if not VantaBring.running then
+    VantaBringLoop()
+end
+
 
 IsSkillReady = function(arg, arg2)
     local localPlayer = game.Players.LocalPlayer
@@ -13754,11 +13905,16 @@ StartMainLoops = function()
             local rate = tonumber(getgenv().FastAttackRate) or 12
             if rate < 1 then
                 rate = 1
-            elseif rate > 40 then
-                rate = 40
+            elseif rate > 200 then
+                rate = 200
             end
             local interval = 1 / rate
-            local maxWorkers = math.clamp(math.ceil(rate * 0.12), 1, 4)
+            local maxWorkers = math.clamp(math.ceil(rate * 0.15), 1, 30)
+            -- The loop runs once per frame, so above ~60 hits/s it has to
+            -- launch several slots per tick. maxBurst is the most slots one
+            -- frame may catch up (1/30 s worth of hits); longer stalls and
+            -- worker saturation are clamped instead of producing a burst.
+            local maxBurst = math.max(1, math.ceil(rate / 30))
             local now = os.clock()
             local char = plr.Character
             local hrp = char and char:FindFirstChild("HumanoidRootPart")
@@ -13782,24 +13938,32 @@ StartMainLoops = function()
                 lastPos = nil
                 hitStats.moveSpeed = 0
             end
-            if nextSlot < now - interval then
+            if nextSlot < now - 0.25 then
                 nextSlot = now
             end
             if now < holdUntil then
                 hitStats.suppressed = hitStats.suppressed + 1
                 nextSlot = now + interval
-            elseif inFlight < maxWorkers and now >= nextSlot then
-                if lastSlot > 0 then
-                    hitStats.lastGapMs = (now - lastSlot) * 1000
+            else
+                local earliest = now - interval * maxBurst
+                if nextSlot < earliest then
+                    nextSlot = earliest
                 end
-                lastSlot = now
-                nextSlot = nextSlot + interval
-                hitStats.fires = hitStats.fires + 1
-                inFlight = inFlight + 1
-                task.spawn(function()
-                    pcall(tbl16.Execute)
-                    inFlight = inFlight - 1
-                end)
+                local launched = 0
+                while inFlight < maxWorkers and now >= nextSlot and launched < maxBurst do
+                    if lastSlot > 0 then
+                        hitStats.lastGapMs = (now - lastSlot) * 1000
+                    end
+                    lastSlot = now
+                    nextSlot = nextSlot + interval
+                    launched = launched + 1
+                    hitStats.fires = hitStats.fires + 1
+                    inFlight = inFlight + 1
+                    task.spawn(function()
+                        pcall(tbl16.Execute)
+                        inFlight = inFlight - 1
+                    end)
+                end
             end
         end
     end)

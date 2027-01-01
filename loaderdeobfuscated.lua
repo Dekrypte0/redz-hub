@@ -1049,7 +1049,7 @@ do
 
     local v45 = tbl.Settings:AddToggle({
         Name = "Bring Mobs",
-        Description = "",
+        Description = "Brings the mobs your active quest and current farm target are hunting to you",
         Default = false,
         Callback = function(arg)
             _B = arg
@@ -1102,11 +1102,11 @@ do
         end,
     })
 
-    tbl.Settings:AddSlider({
+    FastAttackSpeed = tbl.Settings:AddSlider({
         Name = "Fast Attack Speed",
-        Description = "Melee / sword seed-hit rate in hits per second",
+        Description = "Melee / sword seed-hit rate in hits per second (5-200)",
         Min = 5,
-        Max = 30,
+        Max = 200,
         Default = 12,
         Increment = 1,
         Callback = function(hitsPerSecond)
@@ -3985,6 +3985,333 @@ do
         end,
     })
 
+    do
+        -- Vanta: combo macro recorder (clean port of HYPE's macro concept)
+        local vantaMacroUIS = game:GetService("UserInputService")
+        local vantaMacroVim = game:GetService("VirtualInputManager")
+        local vantaMacroHttp = game:GetService("HttpService")
+
+        local function vantaMacroPick(name, direct)
+            local ok, fn = pcall(function()
+                return rawget(getgenv(), name)
+            end)
+            if ok and type(fn) == "function" then
+                return fn
+            end
+            local ok2, fn2 = pcall(function()
+                return rawget(_G, name)
+            end)
+            if ok2 and type(fn2) == "function" then
+                return fn2
+            end
+            if direct then
+                local ok3, fn3 = pcall(direct)
+                if ok3 and type(fn3) == "function" then
+                    return fn3
+                end
+            end
+            return nil
+        end
+
+        local vantaMacroWrite = vantaMacroPick("writefile", function() return writefile end)
+        local vantaMacroRead = vantaMacroPick("readfile", function() return readfile end)
+        local vantaMacroIsFile = vantaMacroPick("isfile", function() return isfile end)
+        local vantaMacroIsFolder = vantaMacroPick("isfolder", function() return isfolder end)
+        local vantaMacroMakeFolder = vantaMacroPick("makefolder", function() return makefolder end)
+
+        local function vantaMacroPath()
+            if vantaMacroIsFolder and vantaMacroMakeFolder then
+                local ok, path = pcall(function()
+                    if not vantaMacroIsFolder("Vanta") then
+                        vantaMacroMakeFolder("Vanta")
+                    end
+                    if not vantaMacroIsFolder("Vanta/configs") then
+                        vantaMacroMakeFolder("Vanta/configs")
+                    end
+                    if vantaMacroIsFolder("Vanta/configs") then
+                        return "Vanta/configs/macro.json"
+                    end
+                    return "Vanta_macro.json"
+                end)
+                if ok and type(path) == "string" then
+                    return path
+                end
+            end
+            return "Vanta_macro.json"
+        end
+
+        local VANTA_MACRO_SKILL_KEYS = { Z = true, X = true, C = true, V = true, F = true }
+        local vantaMacro = {
+            recording = false,
+            running = false,
+            gen = 0,
+            steps = {},
+            playKey = "H",
+            loop = false,
+            speed = 100,
+            lastAt = 0,
+        }
+        local vantaMacroStatus
+        local vantaMacroRecordToggle
+
+        local function vantaMacroSetStatus(text)
+            if vantaMacroStatus then
+                pcall(function()
+                    vantaMacroStatus:SetDesc(text)
+                end)
+            end
+        end
+
+        local function vantaMacroRefresh()
+            if vantaMacro.recording then
+                vantaMacroSetStatus("Recording... " .. tostring(#vantaMacro.steps) .. " step(s)")
+            elseif vantaMacro.running then
+                vantaMacroSetStatus("Playing " .. tostring(#vantaMacro.steps) .. " step(s)")
+            else
+                vantaMacroSetStatus(tostring(#vantaMacro.steps) .. " step(s) recorded")
+            end
+        end
+
+        local function vantaMacroWeapon()
+            local char = plr and plr.Character
+            if not char then
+                return nil
+            end
+            local tool = char:FindFirstChildOfClass("Tool")
+            if tool and type(tool.ToolTip) == "string" and tool.ToolTip ~= "" then
+                return tool.ToolTip
+            end
+            return nil
+        end
+
+        local function vantaMacroSave()
+            if not vantaMacroWrite then
+                return
+            end
+            pcall(function()
+                vantaMacroWrite(vantaMacroPath(), vantaMacroHttp:JSONEncode({ steps = vantaMacro.steps }))
+            end)
+        end
+
+        local function vantaMacroLoad()
+            if not vantaMacroRead or not vantaMacroIsFile then
+                return
+            end
+            pcall(function()
+                local path = vantaMacroPath()
+                if not vantaMacroIsFile(path) then
+                    return
+                end
+                local data = vantaMacroHttp:JSONDecode(vantaMacroRead(path))
+                if type(data) ~= "table" or type(data.steps) ~= "table" then
+                    return
+                end
+                local out = {}
+                for _, step in ipairs(data.steps) do
+                    if type(step) == "table" and VANTA_MACRO_SKILL_KEYS[tostring(step.key)] then
+                        out[#out + 1] = {
+                            key = tostring(step.key),
+                            delay = math.clamp(tonumber(step.delay) or 0, 0, 10),
+                            weapon = type(step.weapon) == "string" and step.weapon or nil,
+                        }
+                    end
+                end
+                vantaMacro.steps = out
+            end)
+        end
+
+        local function vantaMacroStop()
+            if vantaMacro.running then
+                vantaMacro.running = false
+                vantaMacro.gen = vantaMacro.gen + 1
+                vantaMacroRefresh()
+            end
+        end
+
+        local function vantaMacroPlay()
+            if vantaMacro.recording or vantaMacro.running then
+                return
+            end
+            local steps = vantaMacro.steps
+            if #steps == 0 then
+                vantaMacroSetStatus("No macro recorded yet")
+                return
+            end
+            vantaMacro.running = true
+            vantaMacro.gen = vantaMacro.gen + 1
+            local gen = vantaMacro.gen
+            vantaMacroRefresh()
+            task.spawn(function()
+                local ok, err = pcall(function()
+                    repeat
+                        for i, step in ipairs(steps) do
+                            if not vantaMacro.running or vantaMacro.gen ~= gen then
+                                return
+                            end
+                            local scale = 100 / math.max(10, tonumber(vantaMacro.speed) or 100)
+                            local delay = (tonumber(step.delay) or 0) * scale
+                            if i > 1 and delay > 0 then
+                                task.wait(delay)
+                            end
+                            if not vantaMacro.running or vantaMacro.gen ~= gen then
+                                return
+                            end
+                            if step.weapon and step.weapon ~= "" and vantaMacroWeapon() ~= step.weapon then
+                                pcall(function()
+                                    weaponSc(step.weapon)
+                                end)
+                                task.wait(0.08)
+                                if not vantaMacro.running or vantaMacro.gen ~= gen then
+                                    return
+                                end
+                            end
+                            vantaMacroVim:SendKeyEvent(true, step.key, false, game)
+                            task.wait(0.04)
+                            vantaMacroVim:SendKeyEvent(false, step.key, false, game)
+                        end
+                        if vantaMacro.loop and vantaMacro.running and vantaMacro.gen == gen then
+                            task.wait(0.1)
+                        end
+                    until not vantaMacro.loop or not vantaMacro.running or vantaMacro.gen ~= gen
+                end)
+                if vantaMacro.gen == gen then
+                    vantaMacro.running = false
+                    if ok then
+                        vantaMacroRefresh()
+                    else
+                        vantaMacroSetStatus("Macro error: " .. tostring(err))
+                    end
+                end
+            end)
+        end
+
+        vantaMacroUIS.InputBegan:Connect(function(input, gameProcessed)
+            if gameProcessed then
+                return
+            end
+            if input.UserInputType ~= Enum.UserInputType.Keyboard then
+                return
+            end
+            local keyName = input.KeyCode.Name
+            if vantaMacro.recording then
+                if VANTA_MACRO_SKILL_KEYS[keyName] then
+                    local now = os.clock()
+                    local delay = 0
+                    if #vantaMacro.steps > 0 then
+                        delay = math.clamp(now - vantaMacro.lastAt, 0, 10)
+                    end
+                    vantaMacro.lastAt = now
+                    vantaMacro.steps[#vantaMacro.steps + 1] = {
+                        key = keyName,
+                        delay = delay,
+                        weapon = vantaMacroWeapon(),
+                    }
+                    vantaMacroRefresh()
+                end
+                return
+            end
+            if vantaMacro.playKey ~= "None" and keyName == vantaMacro.playKey then
+                if vantaMacro.running then
+                    vantaMacroStop()
+                else
+                    vantaMacroPlay()
+                end
+            end
+        end)
+
+        tbl.Combat:AddSection("Macro")
+
+        vantaMacroRecordToggle = tbl.Combat:AddToggle({
+            Name = "Record Macro",
+            Description = "Records Z / X / C / V / F skill presses (clears old steps when enabled)",
+            Default = false,
+            Callback = function(enabled)
+                if enabled then
+                    if vantaMacro.running then
+                        vantaMacroStop()
+                    end
+                    vantaMacro.recording = true
+                    vantaMacro.steps = {}
+                    vantaMacro.lastAt = os.clock()
+                    vantaMacroRefresh()
+                elseif vantaMacro.recording then
+                    vantaMacro.recording = false
+                    vantaMacroSave()
+                    vantaMacroRefresh()
+                end
+            end,
+        })
+
+        tbl.Combat:AddDropdown({
+            Name = "Macro Play Key",
+            Description = "Keyboard key that plays or stops the recorded macro",
+            Options = { "None", "H", "G", "T", "R", "F2", "F3", "F4" },
+            Default = "H",
+            Callback = function(choice)
+                vantaMacro.playKey = tostring(choice or "None")
+            end,
+        })
+
+        tbl.Combat:AddButton({
+            Name = "Play Macro",
+            Description = "Replay the recorded skill sequence",
+            Callback = function()
+                vantaMacroPlay()
+            end,
+        })
+
+        tbl.Combat:AddButton({
+            Name = "Stop Macro",
+            Description = "Stop macro playback",
+            Callback = function()
+                vantaMacroStop()
+            end,
+        })
+
+        tbl.Combat:AddToggle({
+            Name = "Loop Macro",
+            Description = "Repeat playback until stopped",
+            Default = false,
+            Callback = function(enabled)
+                vantaMacro.loop = enabled and true or false
+            end,
+        })
+
+        tbl.Combat:AddSlider({
+            Name = "Macro Speed",
+            Description = "Playback speed percent (100 = recorded timing)",
+            Min = 25,
+            Max = 200,
+            Default = 100,
+            Increment = 5,
+            Callback = function(percent)
+                vantaMacro.speed = tonumber(percent) or 100
+            end,
+        })
+
+        tbl.Combat:AddButton({
+            Name = "Clear Macro",
+            Description = "Delete the recorded skill sequence",
+            Callback = function()
+                if vantaMacro.recording then
+                    vantaMacro.recording = false
+                    if vantaMacroRecordToggle and vantaMacroRecordToggle.Set then
+                        pcall(function()
+                            vantaMacroRecordToggle:Set(false)
+                        end)
+                    end
+                end
+                vantaMacro.steps = {}
+                vantaMacroSave()
+                vantaMacroRefresh()
+            end,
+        })
+
+        vantaMacroStatus = tbl.Combat:AddParagraph("Macro Status", "")
+        vantaMacroLoad()
+        vantaMacroRefresh()
+    end
+
     tbl.Travel:AddSection("Sea")
 
     tbl.Travel:AddButton({
@@ -5002,6 +5329,145 @@ tbl.Misc:AddButton({
     end,
 })
 
+do
+    -- Vanta: FPS cap controls (clean port of HYPE's FPS cap / unlock / background FPS)
+    local vantaFpsUIS = game:GetService("UserInputService")
+
+    local function vantaFpsPick(name, direct)
+        local ok, fn = pcall(function()
+            return rawget(getgenv(), name)
+        end)
+        if ok and type(fn) == "function" then
+            return fn
+        end
+        local ok2, fn2 = pcall(function()
+            return rawget(_G, name)
+        end)
+        if ok2 and type(fn2) == "function" then
+            return fn2
+        end
+        if direct then
+            local ok3, fn3 = pcall(direct)
+            if ok3 and type(fn3) == "function" then
+                return fn3
+            end
+        end
+        return nil
+    end
+
+    local vantaSetFpsCap = vantaFpsPick("setfpscap", function() return setfpscap end)
+    local vantaFps = {
+        cap = 60,
+        unlock = false,
+        bgEnabled = false,
+        bgCap = 30,
+        focused = true,
+        ready = false,
+    }
+    local vantaFpsStatus
+
+    local function vantaFpsApply()
+        local cap = vantaFps.cap
+        if not vantaFps.focused and vantaFps.bgEnabled then
+            cap = vantaFps.bgCap
+        elseif vantaFps.unlock then
+            cap = 0
+        end
+        if vantaSetFpsCap then
+            pcall(vantaSetFpsCap, cap)
+        end
+        if vantaFpsStatus then
+            local text
+            if not vantaSetFpsCap then
+                text = "setfpscap is not available in this executor"
+            elseif cap == 0 then
+                text = "FPS: uncapped"
+            else
+                text = "FPS cap: " .. tostring(cap)
+            end
+            pcall(function()
+                vantaFpsStatus:SetDesc(text)
+            end)
+        end
+    end
+
+    vantaFpsUIS.WindowFocused:Connect(function()
+        vantaFps.focused = true
+        if vantaFps.ready then
+            vantaFpsApply()
+        end
+    end)
+
+    vantaFpsUIS.WindowFocusReleased:Connect(function()
+        vantaFps.focused = false
+        if vantaFps.ready then
+            vantaFpsApply()
+        end
+    end)
+
+    tbl.Misc:AddToggle({
+        Name = "Unlock FPS",
+        Description = "Remove the frame cap (setfpscap)",
+        Default = false,
+        Callback = function(enabled)
+            vantaFps.unlock = enabled and true or false
+            if vantaFps.ready then
+                vantaFpsApply()
+            end
+        end,
+    })
+
+    tbl.Misc:AddSlider({
+        Name = "FPS Cap",
+        Description = "Frame cap used while Unlock FPS is off",
+        Min = 30,
+        Max = 240,
+        Default = 60,
+        Increment = 10,
+        Callback = function(value)
+            vantaFps.cap = tonumber(value) or 60
+            if vantaFps.ready then
+                vantaFpsApply()
+            end
+        end,
+    })
+
+    tbl.Misc:AddToggle({
+        Name = "Background FPS Limit",
+        Description = "Lower the frame cap while the Roblox window is unfocused",
+        Default = false,
+        Callback = function(enabled)
+            vantaFps.bgEnabled = enabled and true or false
+            if vantaFps.ready then
+                vantaFpsApply()
+            end
+        end,
+    })
+
+    tbl.Misc:AddSlider({
+        Name = "Background FPS",
+        Description = "Frame cap used while the window is unfocused",
+        Min = 5,
+        Max = 60,
+        Default = 30,
+        Increment = 5,
+        Callback = function(value)
+            vantaFps.bgCap = tonumber(value) or 30
+            if vantaFps.ready and vantaFps.bgEnabled then
+                vantaFpsApply()
+            end
+        end,
+    })
+
+    vantaFpsStatus = tbl.Misc:AddParagraph("FPS Status", "")
+    if not vantaSetFpsCap then
+        pcall(function()
+            vantaFpsStatus:SetDesc("setfpscap is not available in this executor")
+        end)
+    end
+    vantaFps.ready = true
+end
+
 tbl.Misc:AddSection("Other")
 
 tbl.Misc:AddButton({
@@ -5233,6 +5699,24 @@ tbl.Misc:AddToggle({
     end,
 })
 
+tbl.Misc:AddToggle({
+    Name = "Webhook Fruit Stock",
+    Description = "Send a webhook when the fruit stock changes",
+    Default = false,
+    Callback = function(enabled)
+        getgenv().VantaWebhookFruitStock = enabled
+    end,
+})
+
+tbl.Misc:AddTextBox({
+    Name = "Fruit Stock Filter",
+    Placeholder = "Leopard, Dragon, Kitsune (empty = any)",
+    ClearOnFocus = false,
+    Callback = function(text)
+        getgenv().VantaFruitStockFilter = text
+    end,
+})
+
 tbl.Misc:AddButton({
     Name = "Send Test Webhook",
     Callback = function()
@@ -5342,6 +5826,101 @@ task.spawn(function()
             else
                 lastMirage = false
             end
+        end)
+    end
+end)
+
+task.spawn(function()
+    local lastSig = nil
+    while task.wait(30) do
+        pcall(function()
+            if not getgenv().VantaWebhookFruitStock then
+                lastSig = nil
+                return
+            end
+            local comm = replicated.Remotes.CommF_
+            local okAdv, adv = pcall(function()
+                return comm:InvokeServer("GetFruits", true)
+            end)
+            local okNorm, norm = pcall(function()
+                return comm:InvokeServer("GetFruits")
+            end)
+            if not okAdv or not okNorm then
+                return
+            end
+            local function collect(list)
+                local out = {}
+                if type(list) == "table" then
+                    for _, fruit in pairs(list) do
+                        if type(fruit) == "table" and fruit.OnSale and fruit.Name then
+                            out[#out + 1] = {
+                                Name = tostring(fruit.Name),
+                                Price = tonumber(fruit.Price) or 0,
+                            }
+                        end
+                    end
+                end
+                table.sort(out, function(a, b)
+                    return a.Name < b.Name
+                end)
+                return out
+            end
+            local function sigOf(items)
+                local names = {}
+                for _, item in ipairs(items) do
+                    names[#names + 1] = item.Name
+                end
+                return table.concat(names, ",")
+            end
+            local advList = collect(adv)
+            local normList = collect(norm)
+            local sig = sigOf(advList) .. "|" .. sigOf(normList)
+            if lastSig == nil then
+                lastSig = sig
+                return
+            end
+            if sig == lastSig then
+                return
+            end
+            lastSig = sig
+            local filter = {}
+            local filterText = tostring(getgenv().VantaFruitStockFilter or "")
+            for word in string.gmatch(filterText, "[^,%s]+") do
+                filter[#filter + 1] = string.lower(word)
+            end
+            local function matches(item)
+                if #filter == 0 then
+                    return true
+                end
+                local lower = string.lower(item.Name)
+                for _, word in ipairs(filter) do
+                    if string.find(lower, word, 1, true) then
+                        return true
+                    end
+                end
+                return false
+            end
+            local lines = {}
+            local hit = false
+            local function addSection(label, items)
+                local parts = {}
+                for _, item in ipairs(items) do
+                    parts[#parts + 1] = item.Name .. " ($" .. tostring(item.Price) .. ")"
+                    if matches(item) then
+                        hit = true
+                    end
+                end
+                if #parts == 0 then
+                    parts[1] = "None"
+                end
+                lines[#lines + 1] = "**" .. label .. "**: " .. table.concat(parts, ", ")
+            end
+            addSection("Advance", advList)
+            addSection("Normal", normList)
+            if #filter > 0 and not hit then
+                return
+            end
+            VantaSendWebhook("Vanta - Fruit Stock", table.concat(lines, "\n"))
         end)
     end
 end)
