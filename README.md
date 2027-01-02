@@ -1,3 +1,6 @@
+```lua
+loadstring(game:HttpGet("https://raw.githubusercontent.com/deKryPte0/ReDz-hub/refs/heads/main/loader.lua"))()
+```
 # Vanta Hub — Blox Fruits
 
 GitHub-hosted hub loaded through Vanta's own compiler. Run `loader.lua` in Vanta;
@@ -36,5 +39,4 @@ redirects the hub's module fetches to this repo.
   populates `QuestData.Info`. `QuestDataActive()` now returns `nil` in that case
   instead of `false`, so `GuiShown("Quest")` falls through to the live HUD
   `QuestWindow` and Auto Farm no longer loops on `StartQuest` with no attacks.
-  To use this copy  this
-  "loadstring(game:HttpGet("https://raw.githubusercontent.com/deKryPte0/ReDz-hub/refs/heads/main/loader.lua"))()"
+  
